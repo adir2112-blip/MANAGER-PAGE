@@ -350,8 +350,9 @@
 const SB_URL='https://mxgqhzjhiepjchhofclc.supabase.co/rest/v1';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Z3FoempoaWVwamNoaG9mY2xjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMDQwNzYsImV4cCI6MjA5NzU4MDA3Nn0._1PRPhD6H0F7Cgm4VBp1Q0dn0DLpgnPre1KSusoZWhg';
 const H={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY};
-const SUMMARY_MANAGERS=['אדיר לוי','הודיה מזרחי','בקי ביטון'];
-const FULL_ADMIN=['אדיר לוי'];
+// הרשאות לפי מזהה מנהל (id): אדיר לוי / הודיה מזרחי / בקי ביטון
+const SUMMARY_MANAGERS=['56daa3b1-6094-4353-9a6f-84a6a6fb04c0','78f9b04f-7e3c-4110-8516-5a78119d05fa','88772836-0633-4ef1-a049-82a48b10f16d'];
+const FULL_ADMIN=['56daa3b1-6094-4353-9a6f-84a6a6fb04c0'];
 
 let currentManager=null, currentPeriod='month', historyData=[];
 
@@ -389,7 +390,7 @@ async function loadManagers(){
   const list=document.getElementById('managerList');
   if(!Array.isArray(data)||!data.length){list.innerHTML='<div style="text-align:center;color:#C0BDB6;padding:1rem">אין מנהלים</div>';return;}
   // סנן רק מנהלים שמורשים לראות היסטוריה
-  const allowed=data.filter(m=>SUMMARY_MANAGERS.includes(m.name));
+  const allowed=data.filter(m=>SUMMARY_MANAGERS.includes(m.id));
   if(!allowed.length){list.innerHTML='<div style="text-align:center;color:#C0BDB6;padding:1rem">אין הרשאה</div>';return;}
   list.innerHTML=allowed.map(m=>`
     <button class="manager-btn" onclick="selectMgr(this,'${m.id}','${m.name.replace(/'/g,"\\'")}','${m.activity}')">
@@ -430,6 +431,17 @@ function enterApp(){
   }
   loadHistory();
 }
+// בדיקת חיבור שמור: אם השם/הסיסמה/ההרשאה של המנהל השתנו — מתעדכן או מתנתק
+async function revalidateSession(key){
+  try{
+    const m=currentManager; if(!m||!m.id) return;
+    const d=await sb('/managers?id=eq.'+m.id+'&id_last4=eq.'+encodeURIComponent(m.id_last4||'')+'&select=*');
+    if(!Array.isArray(d)) return;
+    if(!d.length){ try{localStorage.removeItem(key);}catch(e){} location.reload(); return; }
+    if(d[0].name!==m.name||d[0].activity!==m.activity){ try{localStorage.setItem(key,JSON.stringify(d[0]));}catch(e){} location.reload(); }
+  }catch(e){}
+}
+
 function tryRestoreSession(){
   try{
     const saved=localStorage.getItem('history_session');
@@ -438,6 +450,7 @@ function tryRestoreSession(){
     if(!mgr||!mgr.id||!mgr.name) return false;
     currentManager=mgr;
     enterApp();
+    revalidateSession('history_session');
     return true;
   }catch(e){ return false; }
 }
@@ -633,7 +646,7 @@ async function loadClManagersSelect(){
   // תמיד אפס disabled
   sel.disabled=false;
   // אדיר רואה כולם, אחרים רואים רק את עצמם
-  if(!FULL_ADMIN.includes(currentManager.name)){
+  if(!FULL_ADMIN.includes(currentManager.id)){
     sel.innerHTML=`<option value="${currentManager.name.replace(/"/g,'&quot;')}">${currentManager.name}</option>`;
     sel.disabled=true;
     return;
@@ -653,7 +666,7 @@ async function loadClHistory(){
   else if(clHistPeriod==='prev'){from=new Date(y,mo-1,1).toISOString().slice(0,10);to=new Date(y,mo,0).toISOString().slice(0,10);}
   else{from=document.getElementById('clHistFrom').value;to=document.getElementById('clHistTo').value;}
   if(!from||!to){toast('בחר טווח');return;}
-  const mgrFilter=FULL_ADMIN.includes(currentManager.name)
+  const mgrFilter=FULL_ADMIN.includes(currentManager.id)
     ?(document.getElementById('clHistManager')?.value||'')
     :currentManager.name;
   let compsQ=`/checklist_completions?select=manager_name,work_date,item_id,notes,completed_at,status,not_done_reason&work_date=gte.${from}&work_date=lte.${to}&order=work_date.desc,manager_name.asc`;
@@ -733,10 +746,10 @@ function toggleClHistRow(uid){
 }
 
 async function exportClPDF(mode='detailed'){
-  const mgrFilter=FULL_ADMIN.includes(currentManager.name)
+  const mgrFilter=FULL_ADMIN.includes(currentManager.id)
     ?(document.getElementById('clHistManager')?.value||'')
     :currentManager.name;
-  if(!mgrFilter&&FULL_ADMIN.includes(currentManager.name)){toast('בחר מנהל לייצוא');return;}
+  if(!mgrFilter&&FULL_ADMIN.includes(currentManager.id)){toast('בחר מנהל לייצוא');return;}
 
   const n=new Date(); const y=n.getFullYear(), mo=n.getMonth();
   let from,to,periodLabel;

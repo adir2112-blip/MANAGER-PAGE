@@ -987,10 +987,12 @@ const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZ
 const H={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'return=representation'};
 const SUPER_ADMIN='אדיר לוי';
 // מנהלים שרואים טבלת סיכום
-const SUMMARY_MANAGERS=['אדיר לוי','הודיה מזרחי','בקי ביטון','אליה ביטון'];
-const FULL_ADMIN=['אדיר לוי'];
-const CALLS_MANAGERS=['הודיה מזרחי','בקי ביטון'];
-const TRAINING_MANAGERS=['אדיר לוי','הודיה מזרחי','בקי ביטון'];
+// הרשאות לפי מזהה מנהל (id) — כך שינוי שם מנהל לא מוריד לו הרשאות
+// אדיר לוי / הודיה מזרחי / בקי ביטון / אליה ביטון
+const SUMMARY_MANAGERS=['56daa3b1-6094-4353-9a6f-84a6a6fb04c0','78f9b04f-7e3c-4110-8516-5a78119d05fa','88772836-0633-4ef1-a049-82a48b10f16d','bcc9f7b4-9c73-4b16-ba68-7c36d29bd09d'];
+const FULL_ADMIN=['56daa3b1-6094-4353-9a6f-84a6a6fb04c0'];
+const CALLS_MANAGERS=['78f9b04f-7e3c-4110-8516-5a78119d05fa','88772836-0633-4ef1-a049-82a48b10f16d'];
+const TRAINING_MANAGERS=['56daa3b1-6094-4353-9a6f-84a6a6fb04c0','78f9b04f-7e3c-4110-8516-5a78119d05fa','88772836-0633-4ef1-a049-82a48b10f16d'];
 const TRAINING_ORGS=['כללית אקטיב','עובדים בריא','לאומית FIT','מעוף לעמית','מאוחדת','כללית פריפיט'];
 const TRAINING_ACTS=['מובמנט','מאוחדת'];
 
@@ -1140,13 +1142,13 @@ function enterApp(){
   document.getElementById('loginOverlay').classList.add('hidden');
   document.getElementById('app').style.display='block';
   document.getElementById('currentManagerName').textContent=currentManager.name;
-  if(FULL_ADMIN.includes(currentManager.name)) document.getElementById('tab-admin').style.display='';
-  if(FULL_ADMIN.includes(currentManager.name)) document.getElementById('tab-handover').style.display='';
-  if(TRAINING_MANAGERS.includes(currentManager.name)) document.getElementById('tab-trainings').style.display='';
+  if(FULL_ADMIN.includes(currentManager.id)) document.getElementById('tab-admin').style.display='';
+  if(FULL_ADMIN.includes(currentManager.id)) document.getElementById('tab-handover').style.display='';
+  if(TRAINING_MANAGERS.includes(currentManager.id)) document.getElementById('tab-trainings').style.display='';
   document.getElementById('tab-briefings').style.display='';
   document.getElementById('tab-checklist').style.display='';
-  if(SUMMARY_MANAGERS.includes(currentManager.name)) document.getElementById('summarySection').style.display='';
-  if(CALLS_MANAGERS.includes(currentManager.name)){
+  if(SUMMARY_MANAGERS.includes(currentManager.id)) document.getElementById('summarySection').style.display='';
+  if(CALLS_MANAGERS.includes(currentManager.id)){
     document.getElementById('managerCallsSection').style.display='';
   }
   initApp();
@@ -1160,8 +1162,20 @@ function tryRestoreSession(){
     if(!mgr||!mgr.id||!mgr.name) return false;
     currentManager=mgr;
     enterApp();
+    revalidateSession('attendance_session');
     return true;
   }catch(e){ return false; }
+}
+
+// בדיקת חיבור שמור: אם השם/הסיסמה/ההרשאה של המנהל השתנו — מתעדכן או מתנתק
+async function revalidateSession(key){
+  try{
+    const m=currentManager; if(!m||!m.id) return;
+    const d=await sb('/managers?id=eq.'+m.id+'&id_last4=eq.'+encodeURIComponent(m.id_last4||'')+'&select=*');
+    if(!Array.isArray(d)) return;
+    if(!d.length){ try{localStorage.removeItem(key);}catch(e){} location.reload(); return; }
+    if(d[0].name!==m.name||d[0].activity!==m.activity){ try{localStorage.setItem(key,JSON.stringify(d[0]));}catch(e){} location.reload(); }
+  }catch(e){}
 }
 
 async function initApp(){
@@ -1171,7 +1185,7 @@ async function initApp(){
   await Promise.all([
     loadAllAgents(),
     loadTodayHours(today),
-    CALLS_MANAGERS.includes(currentManager.name)?loadManagerCalls():Promise.resolve()
+    CALLS_MANAGERS.includes(currentManager.id)?loadManagerCalls():Promise.resolve()
   ]);
   renderAll(today);
 }
@@ -1213,7 +1227,7 @@ function switchTab(tab){
   if(tab==='checklist'){
     loadAllManagers().then(()=>{
       populateClSelects();
-      if(FULL_ADMIN.includes(currentManager.name)){
+      if(FULL_ADMIN.includes(currentManager.id)){
         document.getElementById('clAdminTodayHeader').style.display='';
         document.getElementById('clManagerTodayView').style.display='none';
         document.getElementById('clEditManagerSelect').style.display='';
@@ -1232,7 +1246,7 @@ function switchTab(tab){
   }
   if(tab==='tasks'){
     populateTasksAgentSelects();
-    if(FULL_ADMIN.includes(currentManager.name)){
+    if(FULL_ADMIN.includes(currentManager.id)){
       document.getElementById('tasksManagerView').style.display='none';
       document.getElementById('tasksAdminView').style.display='';
       // ברירת מחדל: הזנה
@@ -1300,8 +1314,8 @@ setInterval(()=>{
 
 // ── Summary ──
 function renderSummary(){
-  if(!SUMMARY_MANAGERS.includes(currentManager.name)) return;
-  const rows=FULL_ADMIN.includes(currentManager.name)?SUMMARY_ROWS_FULL
+  if(!SUMMARY_MANAGERS.includes(currentManager.id)) return;
+  const rows=FULL_ADMIN.includes(currentManager.id)?SUMMARY_ROWS_FULL
     :currentManager.activity==='מאוחדת'?SUMMARY_ROWS_MEUCHAD
     :SUMMARY_ROWS_LIMITED;
   let html='';
@@ -1586,7 +1600,7 @@ async function loadManagersTable(){
     <td style="font-size:12px;color:#888;direction:ltr">${m.phone||'—'}</td>
     <td>
       <button class="edit-btn" data-id="${m.id}" data-name="${m.name.replace(/"/g,'&quot;')}" data-activity="${m.activity}" data-phone="${m.phone||''}" onclick="editManager(this)">עריכה</button>
-      <button class="del-btn" data-id="${m.id}" data-name="${m.name.replace(/"/g,'&quot;')}" onclick="deleteManager(this)"${FULL_ADMIN.includes(m.name)?' disabled style="opacity:.4;cursor:not-allowed"':''}>מחק</button>
+      <button class="del-btn" data-id="${m.id}" data-name="${m.name.replace(/"/g,'&quot;')}" onclick="deleteManager(this)"${FULL_ADMIN.includes(m.id)?' disabled style="opacity:.4;cursor:not-allowed"':''}>מחק</button>
     </td>
   </tr>`).join('');
 }
@@ -1603,7 +1617,7 @@ async function addManager(){
 }
 async function deleteManager(btn){
   const id=btn.dataset.id, name=btn.dataset.name;
-  if(FULL_ADMIN.includes(name)){toast('לא ניתן למחוק');return;}
+  if(FULL_ADMIN.includes(id)){toast('לא ניתן למחוק');return;}
   if(!confirm('למחוק את '+name+'?')) return;
   await fetch(SB_URL+'/managers?id=eq.'+id,{method:'DELETE',headers:H});
   toast('נמחק ✓'); loadManagersTable();
@@ -1618,7 +1632,7 @@ function editManager(btn){
   const id=btn.dataset.id,name=btn.dataset.name,activity=btn.dataset.activity,phone=btn.dataset.phone||'';
   editState={type:'manager',id,oldName:name};
   document.getElementById('editModalTitle').textContent='עריכת מנהל — '+name;
-  const lockName=FULL_ADMIN.includes(name);
+  const lockName=FULL_ADMIN.includes(id);
   document.getElementById('editModalBody').innerHTML=`
     <div class="form-group" style="margin-bottom:.75rem">
       <label style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:4px">שם מנהל</label>
@@ -1834,7 +1848,7 @@ async function loadClManager(){
 function renderClManagerTasks(items,doneIds,today){
   const now=new Date();
   const nowMin=now.getHours()*60+now.getMinutes();
-  const isAdmin=FULL_ADMIN.includes(currentManager.name);
+  const isAdmin=FULL_ADMIN.includes(currentManager.id);
   let done=0;
   let html='';
   items.forEach(item=>{
@@ -2067,7 +2081,7 @@ async function saveNotDone(){
 }
 
 async function deleteClNote(itemId,today){
-  if(!FULL_ADMIN.includes(currentManager.name)) return;
+  if(!FULL_ADMIN.includes(currentManager.id)) return;
   const existing=await sb('/checklist_completions?select=id&item_id=eq.'+itemId+'&work_date=eq.'+today);
   if(Array.isArray(existing)&&existing.length){
     await fetch(SB_URL+'/checklist_completions?id=eq.'+existing[0].id,{method:'PATCH',headers:H,body:JSON.stringify({notes:''})});
@@ -2204,7 +2218,7 @@ function toggleClExpand(uid){
 }
 
 async function addClItemUnified(){
-  const isAdmin=FULL_ADMIN.includes(currentManager.name);
+  const isAdmin=FULL_ADMIN.includes(currentManager.id);
   const mgr=isAdmin?(document.getElementById('clEditManager')?.value||''):currentManager.name;
   if(!mgr){toast('בחר מנהל');return;}
   const time=document.getElementById('clNewTime').value.trim()||null;
@@ -2223,7 +2237,7 @@ async function addClItemUnified(){
 }
 
 async function loadClEdit(){
-  const isAdmin=FULL_ADMIN.includes(currentManager.name);
+  const isAdmin=FULL_ADMIN.includes(currentManager.id);
   const mgr=isAdmin?(document.getElementById('clEditManager')?.value||''):currentManager.name;
   if(!mgr&&isAdmin){
     document.getElementById('clEditList').innerHTML='<div class="empty-msg">בחר מנהל</div>';
@@ -2248,7 +2262,7 @@ async function loadClEdit(){
 }
 
 function renderClEditList(items){
-  const isAdmin=FULL_ADMIN.includes(currentManager.name);
+  const isAdmin=FULL_ADMIN.includes(currentManager.id);
   const container=document.getElementById('clEditList');
   container.innerHTML=items.length?items.map((item,idx)=>`
     <div class="cl-task" draggable="${isAdmin?'true':'false'}" data-id="${item.id}" data-idx="${idx}">
@@ -2597,7 +2611,7 @@ async function cancelBriefScheduled(id){
 // נשמר ב-alert_settings: setting_key='training:<agent_id>', setting_value=JSON של רשימת ארגונים
 let trainingsMap={};
 async function loadTrainings(){
-  if(!TRAINING_MANAGERS.includes(currentManager.name)) return;
+  if(!TRAINING_MANAGERS.includes(currentManager.id)) return;
   const [rows]=await Promise.all([
     sb('/alert_settings?select=setting_key,setting_value&setting_key=like.training:*'),
     allAgents.length?Promise.resolve():loadAllAgents()
@@ -3013,7 +3027,7 @@ setInterval(()=>{
   if(!currentManager) return;
   const tab=document.getElementById('content-checklist');
   if(!tab||!tab.classList.contains('active')) return;
-  if(FULL_ADMIN.includes(currentManager.name)){
+  if(FULL_ADMIN.includes(currentManager.id)){
     loadClOverview();
   } else {
     loadClManager();
@@ -3103,7 +3117,7 @@ function scrollToTask(taskTime){
 }
 
 function checkTaskAlerts(){
-  if(!currentManager||FULL_ADMIN.includes(currentManager.name)) return;
+  if(!currentManager||FULL_ADMIN.includes(currentManager.id)) return;
   const now=new Date();
   const nowMin=now.getHours()*60+now.getMinutes();
   document.querySelectorAll('.cl-task').forEach(el=>{
@@ -3140,7 +3154,7 @@ setInterval(checkTaskAlerts,30000);
 // ── התראה לאדיר: מנהל דיווח שמשימה לא בוצעה ──
 // שאילתה קלה (רק שורות not_done של היום) כל 2 דקות, בכל טאב
 async function checkNotDoneAlerts(){
-  if(!currentManager||!FULL_ADMIN.includes(currentManager.name)) return;
+  if(!currentManager||!FULL_ADMIN.includes(currentManager.id)) return;
   const today=getToday();
   const rows=await sb('/checklist_completions?select=id,item_id,manager_name,not_done_reason,completed_at&work_date=eq.'+today+'&status=eq.not_done&order=completed_at.asc');
   if(!Array.isArray(rows)) return;
@@ -3208,7 +3222,7 @@ setInterval(async ()=>{
   });
   // עדכן רק סיכום
   renderSummary();
-  if(CALLS_MANAGERS.includes(currentManager.name)) loadManagerCalls();
+  if(CALLS_MANAGERS.includes(currentManager.id)) loadManagerCalls();
 },30000);
 </script>
 

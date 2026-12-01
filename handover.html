@@ -117,7 +117,8 @@ table.tasks{width:100%;border-collapse:collapse}
 <script>
 const SB_URL='https://mxgqhzjhiepjchhofclc.supabase.co/rest/v1';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Z3FoempoaWVwamNoaG9mY2xjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMDQwNzYsImV4cCI6MjA5NzU4MDA3Nn0._1PRPhD6H0F7Cgm4VBp1Q0dn0DLpgnPre1KSusoZWhg';
-const H_NAME='הודיה מזרחי', B_NAME='בקי ביטון';
+let H_NAME='הודיה מזרחי', B_NAME='בקי ביטון';
+const H_ID='78f9b04f-7e3c-4110-8516-5a78119d05fa', B_ID='88772836-0633-4ef1-a049-82a48b10f16d'; // השם האמיתי נטען לפי id
 const DOW=['ראשון','שני','שלישי','רביעי','חמישי'];
 
 /* snapshot fallback — used only if live load fails */
@@ -273,6 +274,11 @@ async function init(){
   document.getElementById('startDate').value=lsGet('start','')||fmtISO(nextSunday());
   document.getElementById('newName').value=lsGet('name','');
   try{
+    try{
+      const mr=await fetch(`${SB_URL}/managers?select=id,name&id=in.(${H_ID},${B_ID})`,{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});
+      const ms=await mr.json();
+      if(Array.isArray(ms)) ms.forEach(m=>{ if(m.id===H_ID) H_NAME=m.name; if(m.id===B_ID) B_NAME=m.name; });
+    }catch(e){}
     const q=`${SB_URL}/checklist_items?select=manager_name,day_of_week,task_time,task_text,sort_order&active=eq.true&manager_name=in.(${encodeURIComponent(H_NAME)},${encodeURIComponent(B_NAME)})&order=task_time.asc.nullslast,sort_order.asc`;
     const r=await fetch(q,{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});
     if(!r.ok) throw new Error(r.status);
