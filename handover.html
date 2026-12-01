@@ -75,6 +75,14 @@ table.tasks{width:100%;border-collapse:collapse}
   .day{break-inside:avoid-page;page-break-before:always;border-color:#ccc}
   .day textarea{border:1px solid #ccc}
 }
+.tnote{margin-top:5px;font-size:12.5px;background:#FFF8E1;border:1px solid #F5E1A4;border-radius:6px;padding:4px 8px;color:#5B4A12}
+.tnote-by{font-size:11px;color:#999}
+.tnote-btn{margin-top:4px;background:none;border:none;color:#6B7280;font-size:11.5px;cursor:pointer;padding:0;font-family:inherit}
+.tnote-btn:hover{color:#111;text-decoration:underline}
+.tnote-edit{gap:6px;margin-top:5px}
+.tnote-edit input{flex:1;font-family:inherit;font-size:12.5px;padding:4px 8px;border:1px solid #DDD;border-radius:6px}
+.tnote-save{background:#111;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-family:inherit;font-size:12px;cursor:pointer}
+@media print{.tnote-btn,.tnote-edit{display:none!important}}
 </style>
 </head>
 <body>
@@ -89,9 +97,11 @@ table.tasks{width:100%;border-collapse:collapse}
 <div class="bar">
   <label>שם ראש הצוות החדשה <input id="newName" placeholder="שם..." style="width:140px"/></label>
   <label>תאריך התחלה (יום ראשון) <input type="date" id="startDate"/></label>
+  <label>מי כותבת <select id="meSel"><option value="">בחר/י...</option><option>הודיה</option><option>בקי</option><option>אדיר</option><option>מעיין</option></select></label>
   <label>הצג משימות <select id="ownerFilter"><option value="all">הכל</option><option value="h">הודיה + חפיפה</option><option value="b">בקי</option></select></label>
   <button class="btn" onclick="window.print()">🖨️ הדפסה / PDF</button>
   <button class="btn" onclick="resetAll()">איפוס סימונים</button>
+  <span class="src" id="syncState" style="margin-inline-start:0"></span>
   <span class="src" id="src">טוען...</span>
 </div>
 
@@ -192,8 +202,39 @@ function modeFor(dayIdx,owner){
 
 let ITEMS=[];
 const LS='movement_handover_v1_';
-function lsGet(k,d){try{const v=localStorage.getItem(LS+k);return v===null?d:v}catch(e){return d}}
-function lsSet(k,v){try{localStorage.setItem(LS+k,v)}catch(e){}}
+// הסימונים וההערות נשמרים במערכת (alert_settings, setting_key='handover:<k>') — כולם רואים אותו דבר.
+// localStorage נשאר רק כגיבוי ולהעלאה חד-פעמית של סימונים ישנים שנשמרו רק בדפדפן.
+const SH={apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json',Prefer:'return=representation'};
+const SK='handover:';
+let STATE={}, saveTimers={}, PENDING=new Set();
+function localGet(k){try{return localStorage.getItem(LS+k)}catch(e){return null}}
+function lsGet(k,d){return (k in STATE)?STATE[k]:d}
+function lsSet(k,v,delay){
+  STATE[k]=v;
+  try{localStorage.setItem(LS+k,v)}catch(e){}
+  clearTimeout(saveTimers[k]); PENDING.add(k);
+  saveTimers[k]=setTimeout(()=>saveRemote(k,v).finally(()=>PENDING.delete(k)),delay||0);
+}
+async function saveRemote(k,v){
+  const key=SK+k, body={setting_value:v,updated_at:new Date().toISOString()};
+  try{
+    let r=await fetch(`${SB_URL}/alert_settings?setting_key=eq.${encodeURIComponent(key)}`,{method:'PATCH',headers:SH,body:JSON.stringify(body)});
+    const upd=r.ok?await r.json():null;
+    if(r.ok&&Array.isArray(upd)&&!upd.length) r=await fetch(`${SB_URL}/alert_settings`,{method:'POST',headers:SH,body:JSON.stringify({setting_key:key,...body})});
+    setSync(r.ok?'✓ נשמר במערכת':'⚠ שמירה נכשלה, נסה שוב',!r.ok);
+  }catch(e){ setSync('⚠ אין חיבור, השינוי לא נשמר',true); }
+}
+function setSync(t,bad){const el=document.getElementById('syncState'); if(el){el.textContent=t; el.style.color=bad?'#DC2626':'#16A34A';}}
+async function loadRemote(){
+  const r=await fetch(`${SB_URL}/alert_settings?select=setting_key,setting_value&setting_key=like.${encodeURIComponent(SK)}*`,{headers:SH});
+  if(!r.ok) throw new Error(r.status);
+  const rows=await r.json(), st={};
+  rows.forEach(x=>{ st[x.setting_key.slice(SK.length)]=x.setting_value; });
+  return st;
+}
+function getMe(){try{return localStorage.getItem(LS+'me')||''}catch(e){return ''}}
+function noteObj(k){try{const v=lsGet(k,'');return v?JSON.parse(v):null}catch(e){return null}}
+function fmtWhen(iso){const d=new Date(iso);return d.getDate()+'.'+(d.getMonth()+1)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function hash(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return (h>>>0).toString(36)}
 
@@ -231,7 +272,10 @@ function render(){
       if(filter==='b'&&r.owner!=='b') return '';
       const [m,mc]=modeFor(i,r.owner);
       const own=r.owner==='h'?'<span class="own own-h">הודיה</span>':r.owner==='b'?'<span class="own own-b">בקי</span>':'<span class="own own-t">חפיפה</span>';
-      return `<tr class="${on?'done':''}"><td class="t-time">${esc(r.time)}</td><td class="ttext">${esc(r.text)}</td><td>${own}</td><td><span class="mode ${mc}">${m}</span></td><td><input type="checkbox" class="chk" data-k="${key}" ${on?'checked':''}></td></tr>`;
+      const nk='n'+key.slice(1), no=noteObj(nk);
+      const noteHtml=no&&no.t?`<div class="tnote">📝 ${esc(no.t)} <span class="tnote-by">— ${esc(no.by||'')} · ${fmtWhen(no.at)}</span></div>`:'';
+      const noteBtn=`<button class="tnote-btn" data-nk="${nk}">${no&&no.t?'✏️ ערוך הערה':'📝 הוסף הערה'}</button>`;
+      return `<tr class="${on?'done':''}"><td class="t-time">${esc(r.time)}</td><td class="ttext">${esc(r.text)}${noteHtml}<div class="tnote-edit" id="ed_${nk}" style="display:none"><input type="text" value="${esc(no&&no.t||'')}" placeholder="הערה למשימה..."><button class="tnote-save" data-nk="${nk}">שמור</button></div>${noteBtn}</td><td>${own}</td><td><span class="mode ${mc}">${m}</span></td><td><input type="checkbox" class="chk" data-k="${key}" ${on?'checked':''}></td></tr>`;
     }).join('');
     const pct=rows.length?Math.round(done/rows.length*100):0;
     const stage=modeFor(i,'h')[0];
@@ -248,7 +292,7 @@ function render(){
       <table class="tasks"><tr><th>שעה</th><th>משימה</th><th>של מי</th><th>אופן החפיפה</th><th>✔</th></tr>${trs}</table>
       <div class="day-foot">
         <div><h4>✅ בסוף היום החדשה יודעת:</h4><ul>${p.check.map(c=>'<li>'+esc(c)+'</li>').join('')}</ul></div>
-        <div><h4>📝 הערות / שאלות פתוחות</h4><textarea data-n="note${i}" placeholder="מה למדנו, מה לא ברור, מה לבדוק מחר...">${esc(lsGet('note'+i,''))}</textarea></div>
+        <div><h4>📝 הערות / שאלות פתוחות</h4><textarea data-n="note${i}" placeholder="מה למדנו, מה לא ברור, מה לבדוק מחר...">${esc(lsGet('note'+i,''))}</textarea>${lsGet('note'+i+'_by','')?`<div class="tnote-by" style="margin-top:4px">עודכן ע״י ${esc(lsGet('note'+i+'_by',''))}</div>`:''}</div>
       </div></section>`;
   });
   document.getElementById('overview').innerHTML=ov;
@@ -257,20 +301,68 @@ function render(){
 
 document.addEventListener('change',e=>{
   if(e.target.matches('.chk')){lsSet(e.target.dataset.k,e.target.checked?'1':'');render();}
+  if(e.target.id==='meSel'){try{localStorage.setItem(LS+'me',e.target.value)}catch(err){}}
   if(e.target.id==='startDate'){lsSet('start',e.target.value);render();}
   if(e.target.id==='ownerFilter'){render();}
 });
 document.addEventListener('input',e=>{
-  if(e.target.dataset&&e.target.dataset.n) lsSet(e.target.dataset.n,e.target.value);
-  if(e.target.id==='newName'){lsSet('name',e.target.value);document.title='חפיפה מובמנט — '+(e.target.value||'10 ימים');}
+  if(e.target.dataset&&e.target.dataset.n){
+    lsSet(e.target.dataset.n,e.target.value,800); lsSet(e.target.dataset.n+'_by',(getMe()||'לא צוין')+' · '+fmtWhen(new Date().toISOString()),800);
+  }
+  if(e.target.id==='newName'){lsSet('name',e.target.value,800);document.title='חפיפה מובמנט — '+(e.target.value||'10 ימים');}
 });
-function resetAll(){
-  if(!confirm('לאפס את כל הסימונים וההערות?')) return;
-  try{Object.keys(localStorage).filter(k=>k.startsWith(LS+'d')||k.startsWith(LS+'note')).forEach(k=>localStorage.removeItem(k))}catch(e){}
+function requireMe(){
+  if(getMe()) return true;
+  setSync('בחרי קודם "מי כותבת" למעלה',true);
+  document.getElementById('meSel').focus();
+  return false;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('.tnote-btn');
+  if(b){ if(!requireMe()) return; const ed=document.getElementById('ed_'+b.dataset.nk); ed.style.display=ed.style.display==='none'?'flex':'none'; if(ed.style.display!=='none') ed.querySelector('input').focus(); return; }
+  const sv=e.target.closest('.tnote-save');
+  if(sv){
+    const nk=sv.dataset.nk, t=document.getElementById('ed_'+nk).querySelector('input').value.trim();
+    lsSet(nk,t?JSON.stringify({t,by:getMe(),at:new Date().toISOString()}):'');
+    render();
+  }
+});
+document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.closest('.tnote-edit')){ e.target.closest('.tnote-edit').querySelector('.tnote-save').click(); } });
+async function resetAll(){
+  if(!confirm('לאפס את כל הסימונים וההערות? (אצל כולם)')) return;
+  try{Object.keys(localStorage).filter(k=>/^d|^n|^note/.test(k.slice(LS.length))&&k.startsWith(LS)).forEach(k=>localStorage.removeItem(k))}catch(e){}
+  const keys=Object.keys(STATE).filter(k=>/^d|^n|^note/.test(k));
+  keys.forEach(k=>delete STATE[k]);
+  await Promise.all(keys.map(k=>fetch(`${SB_URL}/alert_settings?setting_key=eq.${encodeURIComponent(SK+k)}`,{method:'DELETE',headers:SH})));
   render();
 }
+// רענון כל 30 שניות כדי לראות סימונים והערות של אחרות (לא בזמן הקלדה)
+setInterval(async()=>{
+  const a=document.activeElement;
+  if(a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type==='text'))) return;
+  if(PENDING.size) return;
+  try{ const st=await loadRemote(); STATE=st; document.getElementById('newName').value=lsGet('name',''); render(); }catch(e){}
+},30000);
 
 async function init(){
+  const me=document.getElementById('meSel'); me.value=getMe();
+  try{
+    STATE=await loadRemote();
+    // העלאה חד-פעמית של סימונים/הערות שנשמרו בעבר רק בדפדפן הזה
+    const up=[];
+    try{
+      Object.keys(localStorage).filter(k=>k.startsWith(LS)).forEach(k=>{
+        const kk=k.slice(LS.length); if(kk==='me') return;
+        const v=localStorage.getItem(k);
+        if(v&&!(kk in STATE)){ STATE[kk]=v; up.push(saveRemote(kk,v)); }
+      });
+    }catch(e){}
+    await Promise.all(up);
+    setSync(up.length?'✓ הועלו '+up.length+' סימונים שנשמרו בדפדפן':'✓ מחובר למערכת');
+  }catch(e){
+    setSync('⚠ לא הצלחתי לטעון מהמערכת — מוצג מהדפדפן בלבד',true);
+    try{Object.keys(localStorage).filter(k=>k.startsWith(LS)).forEach(k=>STATE[k.slice(LS.length)]=localStorage.getItem(k))}catch(err){}
+  }
   document.getElementById('startDate').value=lsGet('start','')||fmtISO(nextSunday());
   document.getElementById('newName').value=lsGet('name','');
   try{
