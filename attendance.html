@@ -1616,9 +1616,19 @@ function closeEditModal(){document.getElementById('editModal').style.display='no
 
 function editManager(btn){
   const id=btn.dataset.id,name=btn.dataset.name,activity=btn.dataset.activity,phone=btn.dataset.phone||'';
-  editState={type:'manager',id};
+  editState={type:'manager',id,oldName:name};
   document.getElementById('editModalTitle').textContent='עריכת מנהל — '+name;
+  const lockName=FULL_ADMIN.includes(name);
   document.getElementById('editModalBody').innerHTML=`
+    <div class="form-group" style="margin-bottom:.75rem">
+      <label style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:4px">שם מנהל</label>
+      <input class="form-input" id="editMgrName" value="${escHtml(name)}" placeholder="שם מלא"${lockName?' disabled style="opacity:.5"':''}/>
+      <div style="font-size:11.5px;color:#888;margin-top:4px">${lockName?'לא ניתן לשנות את שם מנהל המערכת':'מנהל מתחלף? שנה כאן את השם, והמנהל החדש יקבל את הצ\'ק ליסט, המשימות הזמניות והשיוך לאחראי'}</div>
+    </div>
+    <div class="form-group" style="margin-bottom:.75rem">
+      <label style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:4px">סיסמה חדשה (4 ספרות)</label>
+      <input class="form-input" id="editMgrPin" type="text" inputmode="numeric" maxlength="4" placeholder="השאר ריק כדי לא לשנות" style="direction:ltr" oninput="this.value=this.value.replace(/\\D/g,'')"/>
+    </div>
     <div class="form-group" style="margin-bottom:.75rem">
       <label style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:4px">הרשאת פעילות</label>
       <select class="form-select" id="editMgrActivity">
@@ -1662,8 +1672,36 @@ async function saveEdit(){
   if(editState.type==='manager'){
     const activity=document.getElementById('editMgrActivity').value;
     const phone=document.getElementById('editMgrPhone')?.value.trim()||null;
-    await fetch(SB_URL+'/managers?id=eq.'+editState.id,{method:'PATCH',headers:H,body:JSON.stringify({activity,phone})});
-    toast('עודכן ✓'); closeEditModal(); loadManagersTable(); loadManagers();
+    const oldName=editState.oldName;
+    const newName=(document.getElementById('editMgrName').value||'').trim().replace(/\s+/g,' ');
+    const pin=document.getElementById('editMgrPin').value.trim();
+    if(!newName){toast('הזן שם מנהל');return;}
+    if(pin&&!/^\d{4}$/.test(pin)){toast('סיסמה = 4 ספרות');return;}
+    const renamed=newName!==oldName;
+    if(renamed){
+      const all=await sb('/managers?select=id,name');
+      if(Array.isArray(all)&&all.some(m=>m.name===newName&&m.id!==editState.id)){toast('כבר קיים מנהל בשם הזה');return;}
+      if(!confirm(`להחליף את "${oldName}" ב"${newName}"?\nהצ'ק ליסט, המשימות הזמניות הפתוחות והשיוך לאחראי יעברו למנהל החדש.\nההיסטוריה של ימים קודמים נשארת על שם ${oldName}.`)) return;
+    }
+    const patch={activity,phone};
+    if(renamed) patch.name=newName;
+    if(pin) patch.id_last4=pin;
+    const r=await fetch(SB_URL+'/managers?id=eq.'+editState.id,{method:'PATCH',headers:H,body:JSON.stringify(patch)});
+    if(!r.ok){toast('שגיאה בעדכון המנהל',4000);return;}
+    if(renamed){
+      const enc=encodeURIComponent(oldName), today=getToday();
+      const moves=[
+        ['/checklist_items?manager_name=eq.'+enc,{manager_name:newName}],
+        ['/checklist_completions?manager_name=eq.'+enc+'&work_date=eq.'+today,{manager_name:newName}],
+        ['/temp_tasks?manager_name=eq.'+enc+'&completed_at=is.null',{manager_name:newName}],
+        ['/manager_reports?manager_name=eq.'+enc,{manager_name:newName}],
+        ['/manager_reports?reports_to=eq.'+enc,{reports_to:newName}],
+      ];
+      const res=await Promise.all(moves.map(([p,b])=>fetch(SB_URL+p,{method:'PATCH',headers:H,body:JSON.stringify(b)})));
+      if(res.some(x=>!x.ok)){toast('השם עודכן, אבל חלק מהנתונים לא הועברו. פנה לאדיר',5000);}
+    }
+    toast(renamed?'המנהל הוחלף ✓ '+newName:(pin?'עודכן ✓ סיסמה חדשה נשמרה':'עודכן ✓'),4000);
+    closeEditModal(); managersCache=null; loadManagersTable(); loadManagers();
   } else if(editState.type==='agent'){
     const name=document.getElementById('editAgentName').value.trim();
     const email=document.getElementById('editAgentEmail').value.trim();
