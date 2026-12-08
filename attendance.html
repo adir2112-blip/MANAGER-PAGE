@@ -981,6 +981,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="mp-auth.js"></script>
 <script>
 const SB_URL='https://mxgqhzjhiepjchhofclc.supabase.co/rest/v1';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Z3FoempoaWVwamNoaG9mY2xjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMDQwNzYsImV4cCI6MjA5NzU4MDA3Nn0._1PRPhD6H0F7Cgm4VBp1Q0dn0DLpgnPre1KSusoZWhg';
@@ -1055,6 +1056,8 @@ function formatDateHe(d){
   return 'יום '+days[dt.getDay()]+' · '+dt.getDate()+' '+months[dt.getMonth()]+' '+dt.getFullYear();
 }
 function escHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+// קישור רק אם http/https (חוסם javascript: וכד')
+function safeHref(u){u=String(u||'').trim();return /^https?:\/\//i.test(u)?escHtml(u):'#';}
 
 function linkifyNotes(text){
   if(!text) return '';
@@ -1092,8 +1095,8 @@ async function loadManagers(){
     if(managersCache){
       renderManagerList(managersCache);
     }
-    const res=await fetch(SB_URL+'/managers?select=*&order=name.asc',{headers:H});
-    const data=await res.json();
+    // רשימת כניסה: שם + פעילות בלבד (בלי ספרות/טלפון) — דרך RPC כי לפני כניסה אין גישה לטבלה
+    const data=await MP.listManagers();
     if(!Array.isArray(data)||!data.length){list.innerHTML='<div style="text-align:center;color:#C0BDB6;padding:1rem">אין מנהלים</div>';return;}
     managersCache=data;
     renderManagerList(data);
@@ -1107,8 +1110,8 @@ function renderManagerList(data){
   const list=document.getElementById('managerList');
   if(!list) return;
   list.innerHTML=data.map(m=>`
-    <button class="manager-btn" onclick="selectMgr(this,'${m.id}','${m.name.replace(/'/g,"\\'")}','${m.activity}')">
-      <span>${m.name}</span><span class="act-tag">${m.activity}</span>
+    <button class="manager-btn" data-id="${escHtml(m.id)}" data-name="${escHtml(m.name)}" data-activity="${escHtml(m.activity)}" onclick="selectMgr(this,this.dataset.id,this.dataset.name,this.dataset.activity)">
+      <span>${escHtml(m.name)}</span><span class="act-tag">${escHtml(m.activity)}</span>
     </button>`).join('');
 }
 function selectMgr(el,id,name,activity){
@@ -1126,14 +1129,17 @@ async function doLogin(){
   const pin=document.getElementById('pinInput').value.trim();
   if(pin.length!==4){document.getElementById('loginError').textContent='הזן 4 ספרות';return;}
   const mgr=sel._mgr;
-  const data=await sb('/managers?id=eq.'+mgr.id+'&id_last4=eq.'+pin+'&select=*');
-  if(!Array.isArray(data)||!data.length){
+  // הבדיקה בשרת (bcrypt + הגבלת ניסיונות); מוחזר טוקן session — הספרות לא נשמרות בדפדפן
+  let res=null;
+  try{ res=await MP.login(mgr.id,pin); }catch(e){}
+  if(!res||!res.ok){
     document.getElementById('pinInput').classList.add('error');
-    document.getElementById('loginError').textContent='ספרות שגויות';
+    document.getElementById('loginError').textContent=res?MP.loginError(res.error):'שגיאת חיבור, נסה שוב';
     setTimeout(()=>document.getElementById('pinInput').classList.remove('error'),400);
     return;
   }
-  currentManager=data[0];
+  currentManager=Object.assign({},res.manager,{token:res.token});
+  H['x-mp-session']=res.token;
   try{ localStorage.setItem('attendance_session', JSON.stringify(currentManager)); }catch(e){}
   enterApp();
 }
@@ -1160,7 +1166,10 @@ function tryRestoreSession(){
     if(!saved) return false;
     const mgr=JSON.parse(saved);
     if(!mgr||!mgr.id||!mgr.name) return false;
+    // חיבור ישן (לפני מעבר לטוקן) שמר את 4 הספרות — מוחקים ומבקשים כניסה מחדש
+    if(!mgr.token){ localStorage.removeItem('attendance_session'); return false; }
     currentManager=mgr;
+    H['x-mp-session']=mgr.token;
     enterApp();
     revalidateSession('attendance_session');
     return true;
@@ -1170,11 +1179,13 @@ function tryRestoreSession(){
 // בדיקת חיבור שמור: אם השם/הסיסמה/ההרשאה של המנהל השתנו — מתעדכן או מתנתק
 async function revalidateSession(key){
   try{
-    const m=currentManager; if(!m||!m.id) return;
-    const d=await sb('/managers?id=eq.'+m.id+'&id_last4=eq.'+encodeURIComponent(m.id_last4||'')+'&select=*');
-    if(!Array.isArray(d)) return;
-    if(!d.length){ try{localStorage.removeItem(key);}catch(e){} location.reload(); return; }
-    if(d[0].name!==m.name||d[0].activity!==m.activity){ try{localStorage.setItem(key,JSON.stringify(d[0]));}catch(e){} location.reload(); }
+    const m=currentManager; if(!m||!m.id||!m.token) return;
+    const r=await MP.session(m.token);
+    if(!r) return;
+    // טוקן פג/בוטל (למשל סיסמה שונתה) — מתנתק
+    if(!r.ok||!r.manager){ try{localStorage.removeItem(key);}catch(e){} location.reload(); return; }
+    const d=r.manager;
+    if(d.name!==m.name||d.activity!==m.activity){ try{localStorage.setItem(key,JSON.stringify(Object.assign({},d,{token:m.token})));}catch(e){} location.reload(); }
   }catch(e){}
 }
 
@@ -1189,7 +1200,12 @@ async function initApp(){
   ]);
   renderAll(today);
 }
+// דף שנשאר פתוח כל היום: מאריך את ה-session כל 30 דק' (ומתנתק אם בוטל)
+setInterval(()=>{ if(currentManager&&currentManager.token) revalidateSession('attendance_session'); },30*60*1000);
+
 function doLogout(){
+  if(currentManager&&currentManager.token) MP.logout(currentManager.token);
+  delete H['x-mp-session'];
   currentManager=null;
   try{ localStorage.removeItem('attendance_session'); }catch(e){}
   document.getElementById('loginOverlay').classList.remove('hidden');
@@ -1336,7 +1352,7 @@ function renderSummary(){
     const lastSave=savedRows[0];
     const isFilled=totalHrs>0&&!!lastSave;
     const statusCell=isFilled
-      ?`<span class="filled-chip"><i class="ti ti-check" style="font-size:10px"></i>&nbsp;מולא ע״י ${lastSave.updated_by||'לא ידוע'} · ${fmtDateTime(lastSave.updated_at)}</span>`
+      ?`<span class="filled-chip"><i class="ti ti-check" style="font-size:10px"></i>&nbsp;מולא ע״י ${escHtml(lastSave.updated_by||'לא ידוע')} · ${fmtDateTime(lastSave.updated_at)}</span>`
       :`<span class="empty-chip">לא מולא</span>`;
     html+=`<tr${row.isTotal?' class="total-row"':''}>
       <td style="font-weight:${row.isTotal?900:700}">${row.label}</td>
@@ -1364,7 +1380,7 @@ function renderGroups(today){
 
     html+=`<div class="group">
       <div class="group-header">
-        <div class="group-title">${g.icon} ${g.title}</div>
+        <div class="group-title">${g.icon} ${escHtml(g.title)}</div>
         <div class="group-stats">
           <div class="group-stat"><div class="group-stat-val">${grpAgents.length}</div><div class="group-stat-label">נציגים</div></div>
           <div class="group-stat"><div class="group-stat-val green" id="grh_${g.id}">${grpHrs}</div><div class="group-stat-label">שעות</div></div>
@@ -1388,8 +1404,8 @@ function renderGroups(today){
       sgAgents.forEach(a=>{
         const hrs=parseFloat(allHours[a.id]?.hours)||0;
         html+=`<tr>
-          <td><div class="agent-name">${a.name}</div></td>
-          <td><div class="agent-id">${a.id_number}</div></td>
+          <td><div class="agent-name">${escHtml(a.name)}</div></td>
+          <td><div class="agent-id">${escHtml(a.id_number)}</div></td>
           <td><input class="hours-input" id="h_${a.id}" type="number" min="0" max="24" step="0.5" value="${hrs||''}"/></td>
         </tr>`;
       });
@@ -1398,7 +1414,7 @@ function renderGroups(today){
           <div class="save-bar-stats">
             <div class="totals-item"><div class="totals-num green" id="sgh_${g.id}_${si}">${sgHrs}</div><div class="totals-sub">שעות</div></div>
             <div class="totals-item"><div class="totals-num blue" id="sgt_${g.id}_${si}">${sgTaqan}</div><div class="totals-sub">תקן יומי (÷${sg.divisor})</div></div>
-            ${lastSave?`<div class="saved-by-text"><i class="ti ti-check" style="font-size:11px"></i>&nbsp;נשמר ע״י ${lastSave.updated_by} · ${fmtDateTime(lastSave.updated_at)}</div>`:''}
+            ${lastSave?`<div class="saved-by-text"><i class="ti ti-check" style="font-size:11px"></i>&nbsp;נשמר ע״י ${escHtml(lastSave.updated_by)} · ${fmtDateTime(lastSave.updated_at)}</div>`:''}
           </div>
           <button class="save-all-btn" id="sbtn_${g.id}_${si}"
             data-agents='${JSON.stringify(sgAgents.map(a=>a.id))}'
@@ -1451,7 +1467,7 @@ async function saveSubGroup(btn){
     if(stats){ savedByEl=document.createElement('div'); savedByEl.className='saved-by-text'; stats.appendChild(savedByEl); }
   }
   if(savedByEl){
-    savedByEl.innerHTML=`<i class="ti ti-check" style="font-size:11px"></i>&nbsp;נשמר ע״י ${currentManager.name} · ${fmtDateTime(new Date().toISOString())}`;
+    savedByEl.innerHTML=`<i class="ti ti-check" style="font-size:11px"></i>&nbsp;נשמר ע״י ${escHtml(currentManager.name)} · ${fmtDateTime(new Date().toISOString())}`;
   }
   // עדכן סיכומים
   refreshTotals();
@@ -1481,13 +1497,13 @@ async function loadAgentsTable(){
   tbody.innerHTML=data.map(a=>{
     activityCounts[a.activity]=(activityCounts[a.activity]||0)+1;
     return`<tr>
-    <td style="font-weight:700"><span style="color:#AAA;font-weight:400">${activityCounts[a.activity]}.</span> ${a.name}</td>
-    <td style="color:#888;font-size:12px">${a.id_number}</td>
-    <td style="font-size:12px;color:#555">${a.email||'—'}</td>
-    <td><span class="activity-tag">${a.activity}</span></td>
+    <td style="font-weight:700"><span style="color:#AAA;font-weight:400">${activityCounts[a.activity]}.</span> ${escHtml(a.name)}</td>
+    <td style="color:#888;font-size:12px">${escHtml(a.id_number)}</td>
+    <td style="font-size:12px;color:#555">${escHtml(a.email||'—')}</td>
+    <td><span class="activity-tag">${escHtml(a.activity)}</span></td>
     <td><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:${a.active?'#DCFCE7':'#FEE2E2'};color:${a.active?'#166534':'#991B1B'}">${a.active?'פעיל':'לא פעיל'}</span></td>
     <td>
-      <button class="edit-btn" data-id="${a.id}" data-name="${a.name.replace(/"/g,'&quot;')}" data-email="${(a.email||'').replace(/"/g,'&quot;')}" data-activity="${a.activity}" data-idnum="${(a.id_number||'').replace(/"/g,'&quot;')}" onclick="editAgent(this)">עריכה</button>
+      <button class="edit-btn" data-id="${a.id}" data-name="${a.name.replace(/"/g,'&quot;')}" data-email="${(a.email||'').replace(/"/g,'&quot;')}" data-activity="${escHtml(a.activity)}" data-idnum="${(a.id_number||'').replace(/"/g,'&quot;')}" onclick="editAgent(this)">עריכה</button>
       <button class="edit-btn" data-id="${a.id}" data-active="${a.active}" onclick="toggleAgent(this)">${a.active?'השבת':'הפעל'}</button>
       <button class="del-btn" data-id="${a.id}" data-name="${a.name.replace(/"/g,'&quot;')}" onclick="deleteAgent(this)">מחק</button>
     </td>
@@ -1566,9 +1582,9 @@ function importExcel(input){
       document.getElementById('importStatus').textContent=importRows.length+' שורות';
       document.getElementById('importPreviewTitle').textContent='תצוגה מקדימה — '+importRows.length+' נציגים';
       document.getElementById('importPreviewBody').innerHTML=importRows.map(p=>`<tr>
-        <td style="font-size:12px">${p.id_number}</td>
-        <td style="font-size:12px;font-weight:600">${p.name}</td>
-        <td><span class="activity-tag">${p.activity}</span></td>
+        <td style="font-size:12px">${escHtml(p.id_number)}</td>
+        <td style="font-size:12px;font-weight:600">${escHtml(p.name)}</td>
+        <td><span class="activity-tag">${escHtml(p.activity)}</span></td>
         <td><span style="font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:${p.valid?'#DCFCE7':'#FEE2E2'};color:${p.valid?'#166534':'#991B1B'}">${p.valid?'✓':'לא מוכרת'}</span></td>
       </tr>`).join('');
       document.getElementById('importPreview').style.display='block';
@@ -1591,15 +1607,15 @@ function cancelImport(){document.getElementById('importPreview').style.display='
 
 // ── Managers ──
 async function loadManagersTable(){
-  const data=await sb('/managers?select=*&order=name.asc');
+  const data=await sb('/managers?select=id,name,activity,phone,email,alert_threshold,alerts_disabled,alerts_disabled_until,created_at&order=name.asc');
   const tbody=document.getElementById('managersBody');
   if(!Array.isArray(data)||!data.length){tbody.innerHTML='<tr><td colspan="4" class="empty-msg">אין</td></tr>';return;}
   tbody.innerHTML=data.map(m=>`<tr>
-    <td style="font-weight:700">${m.name}</td>
-    <td><span class="activity-tag">${m.activity}</span></td>
-    <td style="font-size:12px;color:#888;direction:ltr">${m.phone||'—'}</td>
+    <td style="font-weight:700">${escHtml(m.name)}</td>
+    <td><span class="activity-tag">${escHtml(m.activity)}</span></td>
+    <td style="font-size:12px;color:#888;direction:ltr">${escHtml(m.phone||'—')}</td>
     <td>
-      <button class="edit-btn" data-id="${m.id}" data-name="${m.name.replace(/"/g,'&quot;')}" data-activity="${m.activity}" data-phone="${m.phone||''}" onclick="editManager(this)">עריכה</button>
+      <button class="edit-btn" data-id="${m.id}" data-name="${m.name.replace(/"/g,'&quot;')}" data-activity="${escHtml(m.activity)}" data-phone="${escHtml(m.phone||'')}" onclick="editManager(this)">עריכה</button>
       <button class="del-btn" data-id="${m.id}" data-name="${m.name.replace(/"/g,'&quot;')}" onclick="deleteManager(this)"${FULL_ADMIN.includes(m.id)?' disabled style="opacity:.4;cursor:not-allowed"':''}>מחק</button>
     </td>
   </tr>`).join('');
@@ -1609,7 +1625,7 @@ async function addManager(){
   const pin=document.getElementById('newMgrPin').value.trim();
   const activity=document.getElementById('newMgrActivity').value;
   if(!name||pin.length!==4){toast('מלא שם ו-4 ספרות');return;}
-  const res=await fetch(SB_URL+'/managers',{method:'POST',headers:H,body:JSON.stringify({name,id_last4:pin,activity})});
+  const res=await fetch(SB_URL+'/managers?select=id',{method:'POST',headers:H,body:JSON.stringify({name,id_last4:pin,activity})});
   if(res.ok||res.status===201){
     document.getElementById('newMgrName').value=''; document.getElementById('newMgrPin').value='';
     toast('מנהל נוסף ✓'); loadManagersTable(); loadManagers();
@@ -1619,7 +1635,7 @@ async function deleteManager(btn){
   const id=btn.dataset.id, name=btn.dataset.name;
   if(FULL_ADMIN.includes(id)){toast('לא ניתן למחוק');return;}
   if(!confirm('למחוק את '+name+'?')) return;
-  await fetch(SB_URL+'/managers?id=eq.'+id,{method:'DELETE',headers:H});
+  await fetch(SB_URL+'/managers?select=id&id=eq.'+id,{method:'DELETE',headers:H});
   toast('נמחק ✓'); loadManagersTable();
 }
 
@@ -1651,7 +1667,7 @@ function editManager(btn){
     </div>
     <div class="form-group">
       <label style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:4px">טלפון WhatsApp (972XXXXXXXXX)</label>
-      <input class="form-input" id="editMgrPhone" type="tel" value="${phone}" placeholder="972501234567" style="direction:ltr"/>
+      <input class="form-input" id="editMgrPhone" type="tel" value="${escHtml(phone)}" placeholder="972501234567" style="direction:ltr"/>
     </div>`;
   openEditModal();
 }
@@ -1663,7 +1679,7 @@ function editAgent(btn){
   document.getElementById('editModalBody').innerHTML=`
     <div class="form-group" style="margin-bottom:.75rem">
       <label style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:4px">שם מלא</label>
-      <input class="form-input" id="editAgentName" value="${name}" placeholder="שם הנציג"/>
+      <input class="form-input" id="editAgentName" value="${escHtml(name)}" placeholder="שם הנציג"/>
     </div>
     <div class="form-group" style="margin-bottom:.75rem">
       <label style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:4px">מספר ת"ז</label>
@@ -1671,7 +1687,7 @@ function editAgent(btn){
     </div>
     <div class="form-group" style="margin-bottom:.75rem">
       <label style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:4px">מייל</label>
-      <input class="form-input" id="editAgentEmail" type="email" value="${email||''}" placeholder="name@email.com"/>
+      <input class="form-input" id="editAgentEmail" type="email" value="${escHtml(email||'')}" placeholder="name@email.com"/>
     </div>
     <div class="form-group">
       <label style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:4px">פעילות</label>
@@ -1700,7 +1716,7 @@ async function saveEdit(){
     const patch={activity,phone};
     if(renamed) patch.name=newName;
     if(pin) patch.id_last4=pin;
-    const r=await fetch(SB_URL+'/managers?id=eq.'+editState.id,{method:'PATCH',headers:H,body:JSON.stringify(patch)});
+    const r=await fetch(SB_URL+'/managers?select=id&id=eq.'+editState.id,{method:'PATCH',headers:H,body:JSON.stringify(patch)});
     if(!r.ok){toast('שגיאה בעדכון המנהל',4000);return;}
     if(renamed){
       const enc=encodeURIComponent(oldName), today=getToday();
@@ -1757,7 +1773,7 @@ function setClDay(day){
 
 function populateClSelects(){
   const data=allManagers||[];
-  const opts=data.map(m=>`<option value="${m.name.replace(/"/g,'&quot;')}">${m.name}</option>`).join('');
+  const opts=data.map(m=>`<option value="${m.name.replace(/"/g,'&quot;')}">${escHtml(m.name)}</option>`).join('');
   const el1=document.getElementById('clFilterManagerAdmin');
   const el2=document.getElementById('clEditManager');
   const el3=document.getElementById('tempTaskManager');
@@ -1768,7 +1784,7 @@ function populateClSelects(){
 
 let allManagers=[];
 async function loadAllManagers(){
-  const data=await sb('/managers?select=*&order=name.asc');
+  const data=await sb('/managers?select=id,name,activity,phone,email,alert_threshold,alerts_disabled,alerts_disabled_until,created_at&order=name.asc');
   allManagers=Array.isArray(data)?data:[];
 }
 
@@ -1808,15 +1824,15 @@ async function loadSubordinates(){
           <div class="cl-check${isDone?' done':isNotDone?' notdone':''}" style="cursor:default">
             ${isDone?'<i class="ti ti-check" style="font-size:12px"></i>':isNotDone?'✕':''}
           </div>
-          <span class="cl-time">${item.task_time||''}</span>
+          <span class="cl-time">${escHtml(item.task_time||'')}</span>
           <div class="cl-text" style="flex:1">
             ${item.task_text}
-            ${item.link?`<a href="${item.link}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;font-weight:600;text-decoration:none;margin-right:6px">🔗</a>`:''}
+            ${item.link?`<a href="${safeHref(item.link)}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;font-weight:600;text-decoration:none;margin-right:6px">🔗</a>`:''}
             ${isNotDone?`<div class="cl-notdone-reason">❌ לא בוצע: ${escHtml(c.reason)}</div>`:''}
           </div>
           ${isDone?`<span class="cl-done-at">✓ ${fmtDateTime(c.completed_at)}</span>`:''}
           ${isNotDone?`<span class="cl-notdone-badge">✕ ${fmtDateTime(c.completed_at)}</span>`:''}
-          ${notes?`<span style="font-size:11px;color:#2563EB;margin-right:6px">💬 ${notes}</span>`:''}
+          ${notes?`<span style="font-size:11px;color:#2563EB;margin-right:6px">💬 ${escHtml(notes)}</span>`:''}
         </div>`;
       }).join('')}
     </div>`;
@@ -1872,11 +1888,11 @@ function renderClManagerTasks(items,doneIds,today){
           ${isDone?'<i class="ti ti-check" style="font-size:12px"></i>':''}
         </div>
         <div class="${xCls}" title="לא בוצע" onclick="${isFuture?'':(`clickClNotDone('${item.id}','${today}',${isNotDone})`)}">✕</div>
-        <span class="cl-time">${item.task_time||''}</span>
+        <span class="cl-time">${escHtml(item.task_time||'')}</span>
         <div class="cl-text" style="flex:1">
           ${item.task_text}
           ${requiresNote?'<span style="font-size:10px;font-weight:700;color:#D97706;margin-right:6px">★ דורש הערה</span>':''}
-          ${item.link?`<a href="${item.link}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;font-weight:600;text-decoration:none;display:inline-block;margin-right:6px">🔗 פתח קישור</a>`:''}
+          ${item.link?`<a href="${safeHref(item.link)}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;font-weight:600;text-decoration:none;display:inline-block;margin-right:6px">🔗 פתח קישור</a>`:''}
           ${isNotDone?`<div class="cl-notdone-reason">❌ לא בוצע: ${escHtml(c.reason)}</div>`:''}
         </div>
         ${isDone?`<span class="cl-done-at">✓ ${fmtDateTime(c.completed_at)}</span>`:''}
@@ -1895,7 +1911,7 @@ function renderClManagerTasks(items,doneIds,today){
           style="background:#DC2626;color:#fff;border:none;border-radius:7px;padding:4px 8px;font-size:11px;cursor:pointer"
           title="מחק הערה">✕</button>`:''}
       </div>
-      ${item.link?`<div style="padding-right:2.5rem;margin-top:4px"><a href="${item.link}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;font-weight:600;text-decoration:none">🔗 פתח קישור</a></div>`:''}
+      ${item.link?`<div style="padding-right:2.5rem;margin-top:4px"><a href="${safeHref(item.link)}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;font-weight:600;text-decoration:none">🔗 פתח קישור</a></div>`:''}
     </div>`;
   });
   document.getElementById('clTasksList').innerHTML=html||'<div class="empty-msg">אין משימות להיום</div>';
@@ -1915,7 +1931,7 @@ async function loadManagerTempTasks(){
   el.innerHTML=rows.map(t=>`
     <div class="temp-task-card">
       <span class="temp-task-badge">⚡ מיידי</span>
-      <div class="temp-task-text">${t.task_text}</div>
+      <div class="temp-task-text">${escHtml(t.task_text)}</div>
       <button class="temp-task-done-btn" onclick="completeTempTask('${t.id}')">✓ בוצע</button>
     </div>`).join('');
 }
@@ -1950,15 +1966,15 @@ async function loadTempTasksAdmin(){
   ]);
   pendingEl.innerHTML=(Array.isArray(pending)&&pending.length)?pending.map(t=>`
     <tr>
-      <td style="font-weight:700">${t.manager_name}</td>
-      <td>${t.task_text}</td>
+      <td style="font-weight:700">${escHtml(t.manager_name)}</td>
+      <td>${escHtml(t.task_text)}</td>
       <td style="font-size:12px;color:#888">${fmtDateTime(t.created_at)}</td>
       <td><button class="del-btn" onclick="deleteTempTask('${t.id}')">מחק</button></td>
     </tr>`).join(''):'<tr><td colspan="4" class="empty-msg">אין משימות ממתינות</td></tr>';
   doneEl.innerHTML=(Array.isArray(done)&&done.length)?done.map(t=>`
     <tr>
-      <td style="font-weight:700">${t.manager_name}</td>
-      <td>${t.task_text}</td>
+      <td style="font-weight:700">${escHtml(t.manager_name)}</td>
+      <td>${escHtml(t.task_text)}</td>
       <td>${formatDateHe(t.completed_at.slice(0,10))}</td>
       <td style="font-size:12px;color:#888">${new Date(t.completed_at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})}</td>
     </tr>`).join(''):'<tr><td colspan="4" class="empty-msg">אין משימות שהושלמו</td></tr>';
@@ -2139,9 +2155,9 @@ async function loadClOverview(){
     notDone.forEach(i=>{
       const c=doneIds[i.id];
       notDoneRows+=`<tr style="background:#FFF1F2">
-        <td style="font-weight:700">${mgr.name}</td>
-        <td style="color:#2563EB;font-weight:700">${i.task_time||'—'}</td>
-        <td>${i.task_text}</td>
+        <td style="font-weight:700">${escHtml(mgr.name)}</td>
+        <td style="color:#2563EB;font-weight:700">${escHtml(i.task_time||'—')}</td>
+        <td>${escHtml(i.task_text)}</td>
         <td style="color:#9F1239;font-weight:600">${escHtml(c.reason)}</td>
         <td style="font-size:12px;color:#888;white-space:nowrap">${fmtDateTime(c.completed_at)}</td>
       </tr>`;
@@ -2158,9 +2174,9 @@ async function loadClOverview(){
       const diffMin=nowMin-(parseInt(oh)*60+parseInt(om));
       const diffStr=diffMin>=60?`${Math.floor(diffMin/60)}ש׳ ${diffMin%60}ד׳`:`${diffMin} דקות`;
       overdueRows+=`<tr style="background:#FEF2F2">
-        <td style="font-weight:700">${mgr.name}</td>
+        <td style="font-weight:700">${escHtml(mgr.name)}</td>
         <td><span style="font-size:18px;font-weight:900;color:#DC2626">${overdue.length}</span></td>
-        <td style="font-size:13px;color:#555">${oldest.task_time} — ${oldest.task_text}</td>
+        <td style="font-size:13px;color:#555">${escHtml(oldest.task_time)} — ${escHtml(oldest.task_text)}</td>
         <td><span style="font-size:12px;font-weight:700;color:#DC2626;background:#FEE2E2;padding:2px 8px;border-radius:6px">${diffStr} בחריגה</span></td>
       </tr>`;
     }
@@ -2168,7 +2184,7 @@ async function loadClOverview(){
       <div class="cl-manager-header" onclick="toggleClExpand('${uid}')">
         <div style="display:flex;align-items:center;gap:.75rem">
           <i class="ti ti-chevron-left expand-icon" id="expic_${uid}"></i>
-          <span style="font-weight:700;font-size:14px">${mgr.name}</span>
+          <span style="font-weight:700;font-size:14px">${escHtml(mgr.name)}</span>
           ${overdue.length>0?`<span style="font-size:11px;font-weight:700;color:#DC2626;background:#FEE2E2;padding:2px 7px;border-radius:6px">⚠ ${overdue.length} בחריגה</span>`:''}
           ${notDone.length>0?`<span style="font-size:11px;font-weight:700;color:#fff;background:#DC2626;padding:2px 7px;border-radius:6px">✕ ${notDone.length} לא בוצעו</span>`:''}
         </div>
@@ -2190,11 +2206,11 @@ async function loadClOverview(){
             <div class="cl-check${isDone?' done':isNotDone?' notdone':''}">
               ${isDone?'<i class="ti ti-check" style="font-size:12px"></i>':isNotDone?'✕':''}
             </div>
-            <span class="cl-time">${item.task_time||''}</span>
+            <span class="cl-time">${escHtml(item.task_time||'')}</span>
             <div style="flex:1">
-              <div class="cl-text">${item.task_text}</div>
+              <div class="cl-text">${escHtml(item.task_text)}</div>
               ${isNotDone?`<div class="cl-notdone-reason">❌ לא בוצע: ${escHtml(c.reason)}</div>`:''}
-              ${notes?`<div style="font-size:11px;color:#2563EB;margin-top:2px">💬 ${linkifyNotes(notes)}</div>`:''}
+              ${notes?`<div style="font-size:11px;color:#2563EB;margin-top:2px">💬 ${linkifyNotes(escHtml(notes))}</div>`:''}
               ${doneIds[item.id]?.link?`<a href="${doneIds[item.id].link}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;display:inline-flex;align-items:center;gap:3px;margin-top:2px">🔗 פתח קישור</a>`:''}            </div>
             ${isDone?`<span class="cl-done-at">✓ ${fmtDateTime(c.completed_at)}</span>`:''}
             ${isNotDone?`<span class="cl-notdone-badge">✕ ${fmtDateTime(c.completed_at)}</span>`:''}
@@ -2267,14 +2283,14 @@ function renderClEditList(items){
   container.innerHTML=items.length?items.map((item,idx)=>`
     <div class="cl-task" draggable="${isAdmin?'true':'false'}" data-id="${item.id}" data-idx="${idx}">
       ${isAdmin?'<span style="color:#C8C4BC;cursor:grab;margin-left:4px;font-size:14px">⠿</span>':''}
-      <span class="cl-time">${item.task_time||'—'}</span>
+      <span class="cl-time">${escHtml(item.task_time||'—')}</span>
       <div style="flex:1">
-        <div class="cl-text">${item.task_text}</div>
-        ${item.link?`<a href="${item.link}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;font-weight:600;text-decoration:none">🔗 פתח קישור</a>`:''}
+        <div class="cl-text">${escHtml(item.task_text)}</div>
+        ${item.link?`<a href="${safeHref(item.link)}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;font-weight:600;text-decoration:none">🔗 פתח קישור</a>`:''}
       </div>
       ${item.requires_note?`<span style="font-size:10px;font-weight:700;color:#D97706;background:#FEF9C3;padding:2px 7px;border-radius:6px;margin-left:4px">דורש הערה</span>`:''}
       <span style="font-size:10px;color:#AAA;padding:2px 6px;background:#F0EDE6;border-radius:4px;margin-left:4px">${item.day_of_week===null?'כל הימים':['א׳','ב׳','ג׳','ד׳','ה׳'][item.day_of_week]||''}</span>
-      ${isAdmin?`<button class="edit-btn" data-id="${item.id}" data-text="${item.task_text.replace(/"/g,'&quot;')}" data-time="${item.task_time||''}" data-link="${(item.link||'').replace(/"/g,'&quot;')}" onclick="editClItem(this)" style="margin-left:4px">✏️</button>
+      ${isAdmin?`<button class="edit-btn" data-id="${item.id}" data-text="${item.task_text.replace(/"/g,'&quot;')}" data-time="${escHtml(item.task_time||'')}" data-link="${(item.link||'').replace(/"/g,'&quot;')}" onclick="editClItem(this)" style="margin-left:4px">✏️</button>
       <button class="del-btn" data-id="${item.id}" onclick="delClItem(this)">מחק</button>`:''}
     </div>`).join(''):'<div class="empty-msg">אין משימות</div>';
 
@@ -2347,10 +2363,10 @@ async function loadWALog(){
     const ok=r.status===200||r.status===201;
     return`<tr>
       <td style="font-size:11px;white-space:nowrap">${t}</td>
-      <td style="font-weight:600;font-size:12px">${r.recipient_name||'—'}</td>
+      <td style="font-weight:600;font-size:12px">${escHtml(r.recipient_name||'—')}</td>
       <td style="font-size:11px;color:#555">${typeLabels[r.message_type]||r.message_type||'—'}</td>
       <td><span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;background:${ok?'#DCFCE7':'#FEE2E2'};color:${ok?'#166534':'#991B1B'}">${ok?'✓ נשלח':'✗ שגיאה'}</span></td>
-      <td style="font-size:11px;color:#888;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.message||'—'}</td>
+      <td style="font-size:11px;color:#888;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(r.message||'—')}</td>
     </tr>`;
   }).join('');
 }
@@ -2367,7 +2383,7 @@ async function loadThresholds(){
     const autoExpired=m.alerts_disabled_until&&m.alerts_disabled_until<today;
     const isDisabled=m.alerts_disabled&&!autoExpired;
     return`<tr>
-    <td style="font-weight:700">${m.name}</td>
+    <td style="font-weight:700">${escHtml(m.name)}</td>
     <td><input class="hours-input" id="thr_${m.id}" type="number" min="15" max="480" step="15" value="${m.alert_threshold??120}" style="width:80px"/></td>
     <td>
       <span style="font-size:11px;font-weight:700;padding:3px 9px;border-radius:6px;background:${isDisabled?'#FEE2E2':'#DCFCE7'};color:${isDisabled?'#991B1B':'#166534'}">${isDisabled?'🔇 כבוי':'🔔 פעיל'}</span>
@@ -2383,18 +2399,18 @@ async function loadThresholds(){
 
 async function saveThreshold(id){
   const val=parseInt(document.getElementById('thr_'+id).value)||120;
-  await fetch(SB_URL+'/managers?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({alert_threshold:val})});
+  await fetch(SB_URL+'/managers?select=id&id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({alert_threshold:val})});
   toast('נשמר ✓');
 }
 
 async function toggleManagerAlerts(id,currentlyDisabled){
   if(currentlyDisabled){
     // הפעלה מחדש — מאפס גם תאריך
-    await fetch(SB_URL+'/managers?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({alerts_disabled:false,alerts_disabled_until:null})});
+    await fetch(SB_URL+'/managers?select=id&id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({alerts_disabled:false,alerts_disabled_until:null})});
     toast('התראות הופעלו ✓');
   } else {
     const untilVal=document.getElementById('thruntil_'+id)?.value||null;
-    await fetch(SB_URL+'/managers?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({alerts_disabled:true,alerts_disabled_until:untilVal})});
+    await fetch(SB_URL+'/managers?select=id&id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({alerts_disabled:true,alerts_disabled_until:untilVal})});
     toast(untilVal?'התראות כבויות עד '+untilVal+' ✓':'התראות כבויות ✓');
   }
   loadThresholds();
@@ -2408,14 +2424,14 @@ async function loadManagerReports(){
   if(!Array.isArray(data)||!data.length){tbody.innerHTML='<tr><td colspan="3" class="empty-msg">אין הגדרות</td></tr>';return;}
   tbody.innerHTML=data.map(r=>`<tr>
     <td style="font-weight:700">${r.reports_to}</td>
-    <td>${r.manager_name}</td>
+    <td>${escHtml(r.manager_name)}</td>
     <td><button class="del-btn" onclick="delManagerReport('${r.id}')">הסר</button></td>
   </tr>`).join('');
 }
 
 function populateReportsSelects(){
   const data=allManagers||[];
-  const opts=data.map(m=>`<option value="${m.name.replace(/"/g,'&quot;')}">${m.name}</option>`).join('');
+  const opts=data.map(m=>`<option value="${m.name.replace(/"/g,'&quot;')}">${escHtml(m.name)}</option>`).join('');
   const el1=document.getElementById('reportsMgrMain');
   const el2=document.getElementById('reportsMgrSub');
   if(el1) el1.innerHTML='<option value="">— בחר מנהל —</option>'+opts;
@@ -2446,7 +2462,7 @@ const BRIEF_DEFAULT_TPL={name:'תדריך בוקר 08:50',text:'בוקר טוב 
 let briefTemplates=[], briefRecipients=[], briefHasGroup=false;
 async function briefCall(body){
   const res=await fetch(BRIEF_API,{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({managerId:currentManager.id,pin:currentManager.id_last4,...body})});
+    body:JSON.stringify({managerId:currentManager.id,token:currentManager.token,...body})});
   let data={}; try{data=await res.json();}catch(e){}
   if(!res.ok) throw new Error(data.error||('שגיאה '+res.status));
   return data;
@@ -2762,7 +2778,7 @@ function setAdminEntryMonth(p){
 
 function populateAdminEntryAgents(){
   const sorted=[...allAgents].sort((a,b)=>a.name.localeCompare(b.name,'he'));
-  const opts=sorted.map(a=>`<option value="${a.id}" data-name="${a.name.replace(/"/g,'&quot;')}" data-id="${a.id_number}" data-act="${a.activity}">${a.name} (${a.activity})</option>`).join('');
+  const opts=sorted.map(a=>`<option value="${a.id}" data-name="${a.name.replace(/"/g,'&quot;')}" data-id="${escHtml(a.id_number)}" data-act="${escHtml(a.activity)}">${escHtml(a.name)} (${escHtml(a.activity)})</option>`).join('');
   const sel=document.getElementById('adminEntryAgentSelect');
   if(sel) sel.innerHTML='<option value="">— בחר נציג —</option>'+opts;
 }
@@ -2789,7 +2805,7 @@ async function loadAdminEntryDates(){
       <td style="font-size:13px;font-weight:700">${agentName}</td>
       <td style="font-size:12px;color:#888">${agentIdNum}</td>
       <td><input class="tasks-input" id="aeh_${d}" type="number" min="0" max="24" step="0.5" value="${ex.hours||''}" placeholder="0"/></td>
-      <td><input class="tasks-notes" id="aen_${d}" type="text" value="${ex.notes||''}" placeholder="הערה..."/></td>
+      <td><input class="tasks-notes" id="aen_${d}" type="text" value="${escHtml(ex.notes||'')}" placeholder="הערה..."/></td>
     </tr>`;
   });
   document.getElementById('adminEntryDatesBody').innerHTML=html;
@@ -2874,11 +2890,11 @@ function populateTasksAgentSelects(){
   let filtered=allAgents;
   if(currentManager.activity!=='הכל') filtered=allAgents.filter(a=>a.activity===currentManager.activity);
   const sorted=[...filtered].sort((a,b)=>a.name.localeCompare(b.name,'he'));
-  const opts=sorted.map(a=>`<option value="${a.id}" data-name="${a.name.replace(/"/g,'&quot;')}" data-id="${a.id_number}" data-act="${a.activity}">${a.name} (${a.activity})</option>`).join('');
+  const opts=sorted.map(a=>`<option value="${a.id}" data-name="${a.name.replace(/"/g,'&quot;')}" data-id="${escHtml(a.id_number)}" data-act="${escHtml(a.activity)}">${escHtml(a.name)} (${escHtml(a.activity)})</option>`).join('');
   document.getElementById('tasksAgentSelect').innerHTML='<option value="">— בחר נציג —</option>'+opts;
   // אדיר — כל הנציגים בסיכום
   const allSorted=[...allAgents].sort((a,b)=>a.name.localeCompare(b.name,'he'));
-  const allOpts=allSorted.map(a=>`<option value="${a.id}" data-name="${a.name.replace(/"/g,'&quot;')}" data-id="${a.id_number}" data-act="${a.activity}">${a.name} (${a.activity})</option>`).join('');
+  const allOpts=allSorted.map(a=>`<option value="${a.id}" data-name="${a.name.replace(/"/g,'&quot;')}" data-id="${escHtml(a.id_number)}" data-act="${escHtml(a.activity)}">${escHtml(a.name)} (${escHtml(a.activity)})</option>`).join('');
   const adminSel=document.getElementById('adminTasksAgent');
   if(adminSel) adminSel.innerHTML='<option value="">כל הנציגים</option>'+allOpts;
 }
@@ -2905,7 +2921,7 @@ async function loadTasksDates(){
       <td style="font-size:13px;font-weight:700">${agentName}</td>
       <td style="font-size:12px;color:#888">${agentIdNum}</td>
       <td><input class="tasks-input" id="th_${d}" type="number" min="0" max="24" step="0.5" value="${ex.hours||''}" placeholder="0"/></td>
-      <td><input class="tasks-notes" id="tn_${d}" type="text" value="${ex.notes||''}" placeholder="הערה..."/></td>
+      <td><input class="tasks-notes" id="tn_${d}" type="text" value="${escHtml(ex.notes||'')}" placeholder="הערה..."/></td>
     </tr>`;
   });
   document.getElementById('tasksDatesBody').innerHTML=html;
@@ -2984,9 +3000,9 @@ async function loadAdminTasks(){
   Object.entries(byAgent).forEach(([aid,ag])=>{
     html+=`<tr class="agent-row-summary" onclick="toggleAgentTasks('${aid}')">
       <td style="width:30px"><i class="ti ti-chevron-left expand-icon" id="exp_${aid}"></i></td>
-      <td style="font-weight:700">${ag.name}</td>
+      <td style="font-weight:700">${escHtml(ag.name)}</td>
       <td style="color:#888;font-size:12px">${ag.idNum}</td>
-      <td><span class="activity-tag">${ag.activity}</span></td>
+      <td><span class="activity-tag">${escHtml(ag.activity)}</span></td>
       <td style="font-size:18px;font-weight:900;color:#2563EB">${ag.total.toFixed(1)}</td>
     </tr>`;
     ag.rows.forEach(r=>{
@@ -2995,10 +3011,10 @@ async function loadAdminTasks(){
       html+=`<tr class="agent-detail-row" id="detail_${aid}">
         <td></td>
         <td style="font-size:12px;color:#888">${fmtD}</td>
-        <td style="font-size:12px;color:#888">${r.agent_id_number}</td>
+        <td style="font-size:12px;color:#888">${escHtml(r.agent_id_number)}</td>
         <td style="font-size:13px;font-weight:700;color:#2563EB">${r.hours} שע׳</td>
-        <td style="font-size:12px;color:#555">${r.notes||'—'}</td>
-        <td style="font-size:11px;color:#AAA;white-space:nowrap">${r.created_by||'—'} · ${fmtAt}</td>
+        <td style="font-size:12px;color:#555">${escHtml(r.notes||'—')}</td>
+        <td style="font-size:11px;color:#AAA;white-space:nowrap">${escHtml(r.created_by||'—')} · ${fmtAt}</td>
       </tr>`;
     });
   });

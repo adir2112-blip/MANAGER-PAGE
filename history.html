@@ -346,6 +346,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="mp-auth.js"></script>
 <script>
 const SB_URL='https://mxgqhzjhiepjchhofclc.supabase.co/rest/v1';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Z3FoempoaWVwamNoaG9mY2xjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMDQwNzYsImV4cCI6MjA5NzU4MDA3Nn0._1PRPhD6H0F7Cgm4VBp1Q0dn0DLpgnPre1KSusoZWhg';
@@ -386,15 +387,16 @@ function getDaysRange(days){
 
 // LOGIN
 async function loadManagers(){
-  const data=await sb('/managers?select=*&order=name.asc');
+  // רשימת כניסה דרך RPC: שם + פעילות בלבד
+  let data=null; try{ data=await MP.listManagers(); }catch(e){}
   const list=document.getElementById('managerList');
   if(!Array.isArray(data)||!data.length){list.innerHTML='<div style="text-align:center;color:#C0BDB6;padding:1rem">אין מנהלים</div>';return;}
   // סנן רק מנהלים שמורשים לראות היסטוריה
   const allowed=data.filter(m=>SUMMARY_MANAGERS.includes(m.id));
   if(!allowed.length){list.innerHTML='<div style="text-align:center;color:#C0BDB6;padding:1rem">אין הרשאה</div>';return;}
   list.innerHTML=allowed.map(m=>`
-    <button class="manager-btn" onclick="selectMgr(this,'${m.id}','${m.name.replace(/'/g,"\\'")}','${m.activity}')">
-      <span>${m.name}</span><span class="act-tag">${m.activity}</span>
+    <button class="manager-btn" data-id="${escHtml(m.id)}" data-name="${escHtml(m.name)}" data-activity="${escHtml(m.activity)}" onclick="selectMgr(this,this.dataset.id,this.dataset.name,this.dataset.activity)">
+      <span>${escHtml(m.name)}</span><span class="act-tag">${escHtml(m.activity)}</span>
     </button>`).join('');
 }
 function selectMgr(el,id,name,activity){
@@ -409,14 +411,17 @@ async function doLogin(){
   const pin=document.getElementById('pinInput').value.trim();
   if(pin.length!==4){document.getElementById('loginError').textContent='הזן 4 ספרות';return;}
   const mgr=sel._mgr;
-  const data=await sb('/managers?id=eq.'+mgr.id+'&id_last4=eq.'+pin+'&select=*');
-  if(!Array.isArray(data)||!data.length){
+  // הבדיקה בשרת (bcrypt + הגבלת ניסיונות); מוחזר טוקן session
+  let res=null;
+  try{ res=await MP.login(mgr.id,pin); }catch(e){}
+  if(!res||!res.ok){
     document.getElementById('pinInput').classList.add('error');
-    document.getElementById('loginError').textContent='ספרות שגויות';
+    document.getElementById('loginError').textContent=res?MP.loginError(res.error):'שגיאת חיבור, נסה שוב';
     setTimeout(()=>document.getElementById('pinInput').classList.remove('error'),400);
     return;
   }
-  currentManager=data[0];
+  currentManager=Object.assign({},res.manager,{token:res.token});
+  H['x-mp-session']=res.token;
   try{ localStorage.setItem('history_session', JSON.stringify(currentManager)); }catch(e){}
   enterApp();
 }
@@ -434,11 +439,12 @@ function enterApp(){
 // בדיקת חיבור שמור: אם השם/הסיסמה/ההרשאה של המנהל השתנו — מתעדכן או מתנתק
 async function revalidateSession(key){
   try{
-    const m=currentManager; if(!m||!m.id) return;
-    const d=await sb('/managers?id=eq.'+m.id+'&id_last4=eq.'+encodeURIComponent(m.id_last4||'')+'&select=*');
-    if(!Array.isArray(d)) return;
-    if(!d.length){ try{localStorage.removeItem(key);}catch(e){} location.reload(); return; }
-    if(d[0].name!==m.name||d[0].activity!==m.activity){ try{localStorage.setItem(key,JSON.stringify(d[0]));}catch(e){} location.reload(); }
+    const m=currentManager; if(!m||!m.id||!m.token) return;
+    const r=await MP.session(m.token);
+    if(!r) return;
+    if(!r.ok||!r.manager){ try{localStorage.removeItem(key);}catch(e){} location.reload(); return; }
+    const d=r.manager;
+    if(d.name!==m.name||d.activity!==m.activity){ try{localStorage.setItem(key,JSON.stringify(Object.assign({},d,{token:m.token})));}catch(e){} location.reload(); }
   }catch(e){}
 }
 
@@ -448,13 +454,19 @@ function tryRestoreSession(){
     if(!saved) return false;
     const mgr=JSON.parse(saved);
     if(!mgr||!mgr.id||!mgr.name) return false;
+    // חיבור ישן (לפני מעבר לטוקן) — כניסה מחדש
+    if(!mgr.token){ localStorage.removeItem('history_session'); return false; }
     currentManager=mgr;
+    H['x-mp-session']=mgr.token;
     enterApp();
     revalidateSession('history_session');
     return true;
   }catch(e){ return false; }
 }
+setInterval(()=>{ if(currentManager&&currentManager.token) revalidateSession('history_session'); },30*60*1000);
 function doLogout(){
+  if(currentManager&&currentManager.token) MP.logout(currentManager.token);
+  delete H['x-mp-session'];
   currentManager=null;
   try{ localStorage.removeItem('history_session'); }catch(e){}
   document.getElementById('loginOverlay').classList.remove('hidden');
@@ -521,7 +533,7 @@ function renderTable(){
     const slaClass=taqan>=1?'sla-ok':taqan>=0.8?'sla-warn':'sla-bad';
     return`<tr>
       <td style="font-weight:600;white-space:nowrap">${fmtDate(r.work_date)}</td>
-      <td><span class="activity-tag">${r.activity}</span></td>
+      <td><span class="activity-tag">${escHtml(r.activity)}</span></td>
       <td><span class="hours-val">${r.total_hours}</span></td>
       <td><span class="taqan-val ${slaClass}" style="font-size:16px;font-weight:900;padding:3px 10px;border-radius:8px">${taqan.toFixed(2)}</span></td>
       <td><span class="saved-chip"><i class="ti ti-user" style="font-size:10px"></i>&nbsp;${r.saved_by||'—'}</span></td>
@@ -609,7 +621,7 @@ async function loadCallsHistory(){
       <td style="font-size:13px;color:#888">${fmtCalls}</td>
       <td><span style="font-size:18px;font-weight:900;color:#D97706">${r.in_treatment_overdue??0}</span></td>
       <td style="font-size:13px;color:#888">${fmtTreat}</td>
-      <td style="font-size:12px;color:#555">${r.updated_by||'—'}</td>
+      <td style="font-size:12px;color:#555">${escHtml(r.updated_by||'—')}</td>
     </tr>`;
   }).join('');
 }
@@ -647,13 +659,13 @@ async function loadClManagersSelect(){
   sel.disabled=false;
   // אדיר רואה כולם, אחרים רואים רק את עצמם
   if(!FULL_ADMIN.includes(currentManager.id)){
-    sel.innerHTML=`<option value="${currentManager.name.replace(/"/g,'&quot;')}">${currentManager.name}</option>`;
+    sel.innerHTML=`<option value="${currentManager.name.replace(/"/g,'&quot;')}">${escHtml(currentManager.name)}</option>`;
     sel.disabled=true;
     return;
   }
   const data=await sb('/managers?select=name&order=name.asc');
   if(Array.isArray(data)){
-    sel.innerHTML='<option value="">כל המנהלים</option>'+data.map(m=>`<option value="${m.name.replace(/"/g,'&quot;')}">${m.name}</option>`).join('');
+    sel.innerHTML='<option value="">כל המנהלים</option>'+data.map(m=>`<option value="${m.name.replace(/"/g,'&quot;')}">${escHtml(m.name)}</option>`).join('');
   }
 }
 
@@ -720,12 +732,12 @@ async function loadClHistory(){
           return`<div class="${cls}">
             <div style="display:flex;align-items:center;gap:.75rem;width:100%">
               <div class="${checkCls}">${isDone?'<i class="ti ti-check" style="font-size:12px"></i>':''}</div>
-              <span class="cl-time">${item.task_time||''}</span>
-              <div class="cl-text">${item.task_text}</div>
+              <span class="cl-time">${escHtml(item.task_time||'')}</span>
+              <div class="cl-text">${escHtml(item.task_text)}</div>
               ${isDone?`<span class="cl-done-at">✓ ${fmtDateTime(c.completed_at)}</span>`:`<span class="cl-overdue-badge">✗ לא בוצע</span>`}
             </div>
             ${isNotDone?`<div class="cl-note" style="background:#FFE4E6;border-color:#FECACA;color:#9F1239">❌ סיבה: ${escHtml(c.reason)}</div>`:''}
-            ${c&&c.notes?`<div class="cl-note">📝 ${c.notes}</div>`:''}
+            ${c&&c.notes?`<div class="cl-note">📝 ${escHtml(c.notes)}</div>`:''}
           </div>`;
         }).join('')}
       </td>
@@ -830,8 +842,8 @@ async function exportClPDF(mode='detailed'){
         const ndReason=notDoneReasons[mgrName]?.[date+'_'+item.id];
         return`<tr>
           <td style="width:30px;text-align:center;font-size:14px">${isDone?'✅':'❌'}</td>
-          <td style="width:55px;color:#2563EB;font-weight:600;font-size:12px">${item.task_time||'—'}</td>
-          <td style="font-size:12px;color:${isDone?'#1A1A1A':'#888'}">${item.task_text}${ndReason!==undefined?`<div style="color:#9F1239;font-size:11px;margin-top:2px">סיבה: ${escHtml(ndReason)}</div>`:''}</td>
+          <td style="width:55px;color:#2563EB;font-weight:600;font-size:12px">${escHtml(item.task_time||'—')}</td>
+          <td style="font-size:12px;color:${isDone?'#1A1A1A':'#888'}">${escHtml(item.task_text)}${ndReason!==undefined?`<div style="color:#9F1239;font-size:11px;margin-top:2px">סיבה: ${escHtml(ndReason)}</div>`:''}</td>
         </tr>`;
       }).join('');
       daysHtml+=`
@@ -954,7 +966,7 @@ async function loadChartManagers(){
   const data=await sb('/managers?select=name&order=name.asc');
   if(!Array.isArray(data)) return;
   const sel=document.getElementById('chartManager');
-  if(sel) sel.innerHTML='<option value="">כל המנהלים</option>'+data.map(m=>`<option value="${m.name.replace(/"/g,'&quot;')}">${m.name}</option>`).join('');
+  if(sel) sel.innerHTML='<option value="">כל המנהלים</option>'+data.map(m=>`<option value="${m.name.replace(/"/g,'&quot;')}">${escHtml(m.name)}</option>`).join('');
 }
 
 async function loadChart(){
