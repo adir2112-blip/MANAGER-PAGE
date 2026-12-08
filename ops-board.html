@@ -95,12 +95,56 @@
 
   </div>
 
+<script src="mp-auth.js"></script>
 <script>
 const SB_URL='https://mxgqhzjhiepjchhofclc.supabase.co/rest/v1';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Z3FoempoaWVwamNoaG9mY2xjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMDQwNzYsImV4cCI6MjA5NzU4MDA3Nn0._1PRPhD6H0F7Cgm4VBp1Q0dn0DLpgnPre1KSusoZWhg';
 const H={apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'};
 
 function sb(path){return fetch(SB_URL+path,{headers:H}).then(r=>r.json());}
+const esc=MP.esc;
+
+// כניסה: אותה כניסת מנהל כמו במערכת התקינה (טוקן session מהשרת). בלי כניסה אין גישה למשימות.
+const OPS_KEY='ops_session';
+function showOpsLogin(msg){
+  let ov=document.getElementById('opsLogin');
+  if(!ov){
+    ov=document.createElement('div'); ov.id='opsLogin';
+    ov.style.cssText='position:fixed;inset:0;background:rgba(245,243,238,.97);display:flex;align-items:center;justify-content:center;z-index:999;font-family:Heebo,sans-serif;direction:rtl';
+    ov.innerHTML='<div style="background:#fff;border:1px solid #E8E4DC;border-radius:16px;padding:24px;width:300px;display:flex;flex-direction:column;gap:10px">'
+      +'<div style="font-weight:800;font-size:18px">כניסת מנהל</div>'
+      +'<select id="opsMgr" style="padding:10px;border-radius:10px;border:1px solid #DDD;font-family:inherit"><option value="">טוען...</option></select>'
+      +'<input id="opsPin" type="password" inputmode="numeric" maxlength="4" placeholder="4 ספרות" style="padding:10px;border-radius:10px;border:1px solid #DDD;text-align:center;font-family:inherit"/>'
+      +'<button id="opsGo" style="padding:10px;border:none;border-radius:10px;background:#1A1A1A;color:#fff;font-weight:700;cursor:pointer;font-family:inherit">כניסה</button>'
+      +'<div id="opsErr" style="color:#EF4444;font-size:13px;min-height:18px"></div></div>';
+    document.body.appendChild(ov);
+    MP.listManagers().then(list=>{
+      document.getElementById('opsMgr').innerHTML='<option value="">בחר מנהל</option>'+(list||[]).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+    }).catch(()=>{document.getElementById('opsErr').textContent='שגיאת חיבור';});
+    const go=async()=>{
+      const id=document.getElementById('opsMgr').value, pin=document.getElementById('opsPin').value.trim();
+      if(!id||!/^\d{4}$/.test(pin)){document.getElementById('opsErr').textContent='בחר מנהל והזן 4 ספרות';return;}
+      let res=null; try{res=await MP.login(id,pin);}catch(e){}
+      if(!res||!res.ok){document.getElementById('opsErr').textContent=res?MP.loginError(res.error):'שגיאת חיבור';return;}
+      try{localStorage.setItem(OPS_KEY,res.token);}catch(e){}
+      H['x-mp-session']=res.token; ov.remove(); loadTasks();
+    };
+    document.getElementById('opsGo').onclick=go;
+    document.getElementById('opsPin').addEventListener('keydown',e=>{if(e.key==='Enter')go();});
+  }
+  if(msg) document.getElementById('opsErr').textContent=msg;
+}
+async function opsInit(){
+  let t=null; try{t=localStorage.getItem(OPS_KEY);}catch(e){}
+  if(t){
+    try{
+      const r=await MP.session(t);
+      if(r&&r.ok){ H['x-mp-session']=t; loadTasks(); return; }
+      try{localStorage.removeItem(OPS_KEY);}catch(e){}
+    }catch(e){ H['x-mp-session']=t; loadTasks(); return; }
+  }
+  showOpsLogin();
+}
 function fmtDue(iso){
   const d=new Date(iso);
   return d.toLocaleString('he-IL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -152,11 +196,11 @@ async function loadTasks(){
   openEl.innerHTML=(Array.isArray(open)&&open.length)?open.map(t=>{
     const due=dueStatus(t.due_at);
     return `<div class="task-row">
-      <div class="task-check" onclick="completeTask('${t.id}','${(t.assigned_to||'').replace(/'/g,"")}')"></div>
+      <div class="task-check" onclick="completeTask('${t.id}',this.dataset.who)" data-who="${esc(t.assigned_to||'')}"></div>
       <div class="task-body">
-        <div class="task-text">${t.task_text}</div>
+        <div class="task-text">${esc(t.task_text)}</div>
         <div class="task-meta">
-          <span class="assignee-tag">${t.assigned_to}</span>
+          <span class="assignee-tag">${esc(t.assigned_to)}</span>
           <span class="due-chip ${due.cls}">${due.label}</span>
         </div>
       </div>
@@ -168,16 +212,16 @@ async function loadTasks(){
   doneEl.innerHTML=(Array.isArray(done)&&done.length)?done.map(t=>`
     <div class="task-row">
       <div class="task-body">
-        <div class="task-text" style="text-decoration:line-through;color:#AAA">${t.task_text}</div>
-        <div class="task-meta"><span class="assignee-tag">${t.assigned_to}</span></div>
-        <div class="done-meta">בוצע ע״י ${t.completed_by||'—'} · ${fmtDue(t.completed_at)}</div>
+        <div class="task-text" style="text-decoration:line-through;color:#AAA">${esc(t.task_text)}</div>
+        <div class="task-meta"><span class="assignee-tag">${esc(t.assigned_to)}</span></div>
+        <div class="done-meta">בוצע ע״י ${esc(t.completed_by||'—')} · ${fmtDue(t.completed_at)}</div>
       </div>
       <button class="del-x" onclick="deleteTask('${t.id}')">✕</button>
     </div>`).join(''):'<div class="empty-msg">עדיין לא הושלמה אף משימה</div>';
 }
 
-loadTasks();
-setInterval(loadTasks,60000);
+opsInit();
+setInterval(()=>{ if(H['x-mp-session']) loadTasks(); },60000);
 </script>
 </body>
 </html>

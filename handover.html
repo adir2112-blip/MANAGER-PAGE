@@ -124,6 +124,7 @@ table.tasks{width:100%;border-collapse:collapse}
   <div id="days"></div>
 </div>
 
+<script src="mp-auth.js"></script>
 <script>
 const SB_URL='https://mxgqhzjhiepjchhofclc.supabase.co/rest/v1';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Z3FoempoaWVwamNoaG9mY2xjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMDQwNzYsImV4cCI6MjA5NzU4MDA3Nn0._1PRPhD6H0F7Cgm4VBp1Q0dn0DLpgnPre1KSusoZWhg';
@@ -203,6 +204,8 @@ function modeFor(dayIdx,owner){
 let ITEMS=[];
 const LS='movement_handover_v1_';
 // הסימונים וההערות נשמרים במערכת (alert_settings, setting_key='handover:<k>') — כולם רואים אותו דבר.
+// הדף בלי כניסה (החלטת בעלים) ולכן עובד רק דרך RPC מוגבלים: handover_state/handover_save/handover_delete
+// (רק מפתחות handover:*) ו-handover_tasks (רק הצ'ק ליסט של שתי המנהלות). אין גישה ישירה לטבלאות.
 // localStorage נשאר רק כגיבוי ולהעלאה חד-פעמית של סימונים ישנים שנשמרו רק בדפדפן.
 const SH={apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json',Prefer:'return=representation'};
 const SK='handover:';
@@ -216,17 +219,14 @@ function lsSet(k,v,delay){
   saveTimers[k]=setTimeout(()=>saveRemote(k,v).finally(()=>PENDING.delete(k)),delay||0);
 }
 async function saveRemote(k,v){
-  const key=SK+k, body={setting_value:v,updated_at:new Date().toISOString()};
   try{
-    let r=await fetch(`${SB_URL}/alert_settings?setting_key=eq.${encodeURIComponent(key)}`,{method:'PATCH',headers:SH,body:JSON.stringify(body)});
-    const upd=r.ok?await r.json():null;
-    if(r.ok&&Array.isArray(upd)&&!upd.length) r=await fetch(`${SB_URL}/alert_settings`,{method:'POST',headers:SH,body:JSON.stringify({setting_key:key,...body})});
+    const r=await fetch(`${SB_URL}/rpc/handover_save`,{method:'POST',headers:SH,body:JSON.stringify({p_key:k,p_value:v})});
     setSync(r.ok?'✓ נשמר במערכת':'⚠ שמירה נכשלה, נסה שוב',!r.ok);
   }catch(e){ setSync('⚠ אין חיבור, השינוי לא נשמר',true); }
 }
 function setSync(t,bad){const el=document.getElementById('syncState'); if(el){el.textContent=t; el.style.color=bad?'#DC2626':'#16A34A';}}
 async function loadRemote(){
-  const r=await fetch(`${SB_URL}/alert_settings?select=setting_key,setting_value&setting_key=like.${encodeURIComponent(SK)}*`,{headers:SH});
+  const r=await fetch(`${SB_URL}/rpc/handover_state`,{method:'POST',headers:SH,body:'{}'});
   if(!r.ok) throw new Error(r.status);
   const rows=await r.json(), st={};
   rows.forEach(x=>{ st[x.setting_key.slice(SK.length)]=x.setting_value; });
@@ -333,7 +333,7 @@ async function resetAll(){
   try{Object.keys(localStorage).filter(k=>/^d|^n|^note/.test(k.slice(LS.length))&&k.startsWith(LS)).forEach(k=>localStorage.removeItem(k))}catch(e){}
   const keys=Object.keys(STATE).filter(k=>/^d|^n|^note/.test(k));
   keys.forEach(k=>delete STATE[k]);
-  await Promise.all(keys.map(k=>fetch(`${SB_URL}/alert_settings?setting_key=eq.${encodeURIComponent(SK+k)}`,{method:'DELETE',headers:SH})));
+  if(keys.length) await fetch(`${SB_URL}/rpc/handover_delete`,{method:'POST',headers:SH,body:JSON.stringify({p_keys:keys})});
   render();
 }
 // רענון כל 30 שניות כדי לראות סימונים והערות של אחרות (לא בזמן הקלדה)
@@ -366,15 +366,12 @@ async function init(){
   document.getElementById('startDate').value=lsGet('start','')||fmtISO(nextSunday());
   document.getElementById('newName').value=lsGet('name','');
   try{
-    try{
-      const mr=await fetch(`${SB_URL}/managers?select=id,name&id=in.(${H_ID},${B_ID})`,{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});
-      const ms=await mr.json();
-      if(Array.isArray(ms)) ms.forEach(m=>{ if(m.id===H_ID) H_NAME=m.name; if(m.id===B_ID) B_NAME=m.name; });
-    }catch(e){}
-    const q=`${SB_URL}/checklist_items?select=manager_name,day_of_week,task_time,task_text,sort_order&active=eq.true&manager_name=in.(${encodeURIComponent(H_NAME)},${encodeURIComponent(B_NAME)})&order=task_time.asc.nullslast,sort_order.asc`;
-    const r=await fetch(q,{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});
+    // שמות + משימות פעילות של שתי המנהלות (RPC קבוע, לפי id)
+    const r=await fetch(`${SB_URL}/rpc/handover_tasks`,{method:'POST',headers:SH,body:'{}'});
     if(!r.ok) throw new Error(r.status);
-    ITEMS=await r.json();
+    const ht=await r.json();
+    (ht.managers||[]).forEach(m=>{ if(m.id===H_ID) H_NAME=m.name; if(m.id===B_ID) B_NAME=m.name; });
+    ITEMS=ht.items||[];
     document.getElementById('src').textContent='✓ צ\'ק ליסט חי מהמערכת · '+ITEMS.length+' משימות';
   }catch(e){
     ITEMS=SNAPSHOT;

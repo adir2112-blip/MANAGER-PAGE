@@ -222,8 +222,9 @@
       try{
         const n=new Date();
         const today=new Date(n.getTime()+3*60*60*1000).toISOString().slice(0,10);
-        const res=await fetch(SB_URL_Y+'/manager_calls?select=*&work_date=eq.'+today,{
-          headers:{'apikey':SB_KEY_Y,'Authorization':'Bearer '+SB_KEY_Y}
+        // RPC ציבורי לקריאה בלבד: רק המספרים של שיחות מנהל (אין גישה ישירה לטבלה)
+        const res=await fetch(SB_URL_Y+'/rpc/public_manager_calls',{method:'POST',
+          headers:{'apikey':SB_KEY_Y,'Authorization':'Bearer '+SB_KEY_Y,'Content-Type':'application/json'},body:JSON.stringify({p_date:today})
         });
         const data=await res.json();
         if(!Array.isArray(data)||!data.length){
@@ -409,8 +410,9 @@
       try{
         const now=new Date();
         const today=new Date(now.getTime()+3*60*60*1000).toISOString().slice(0,10);
-        const res=await fetch(SB_URL_Y+'/work_hours?select=activity,hours,updated_by,updated_at&work_date=eq.'+today,{
-          headers:{'apikey':SB_KEY_Y,'Authorization':'Bearer '+SB_KEY_Y}
+        // RPC ציבורי לקריאה בלבד: סה"כ שעות לפי פעילות (בלי שורות של נציגים)
+        const res=await fetch(SB_URL_Y+'/rpc/public_hours_by_activity',{method:'POST',
+          headers:{'apikey':SB_KEY_Y,'Authorization':'Bearer '+SB_KEY_Y,'Content-Type':'application/json'},body:JSON.stringify({p_date:today})
         });
         const data=await res.json();
         if(!Array.isArray(data)||!data.length){

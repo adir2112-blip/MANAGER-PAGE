@@ -371,7 +371,8 @@
   async function loadTaqan(){
     try{
       const _n=new Date(); const today=new Date(_n.getTime()+3*60*60*1000).toISOString().slice(0,10);
-      const r=await fetch(T_URL+'/work_hours?select=activity,hours,updated_by,updated_at&work_date=eq.'+today,{headers:H(T_KEY)});
+      // RPC ציבורי לקריאה בלבד: סה"כ שעות לפי פעילות (בלי שורות של נציגים)
+      const r=await fetch(T_URL+'/rpc/public_hours_by_activity',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H(T_KEY)),body:JSON.stringify({p_date:today})});
       const d=await r.json();
       const g={};
       if(Array.isArray(d)) d.forEach(x=>{
@@ -434,7 +435,7 @@
       const today=(n.getHours()<6?new Date(n.getTime()-864e5):n).toISOString().slice(0,10);
       const [sla,d]=await Promise.all([
         fetch('https://vlhqkwwgmkriwojffced.supabase.co/functions/v1/sla-status').then(r=>r.json()).catch(()=>null),
-        fetch(T_URL+'/manager_calls?select=*&work_date=eq.'+today,{headers:H(T_KEY)}).then(r=>r.json()).catch(()=>null)
+        fetch(T_URL+'/rpc/public_manager_calls',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H(T_KEY)),body:JSON.stringify({p_date:today})}).then(r=>r.json()).catch(()=>null)
       ]);
 
       const breached=sla&&sla.ok?(sla.open_breached_count??0):null;
@@ -489,18 +490,20 @@
       const nowMin=israelTime.getUTCHours()*60+israelTime.getUTCMinutes();
       const dow=israelTime.getUTCDay();
       document.getElementById('tvClTime').textContent=String(israelTime.getUTCHours()).padStart(2,'0')+':'+String(israelTime.getUTCMinutes()).padStart(2,'0');
-      const mgrs=await fetch(T_URL+'/managers?select=name&order=name.asc',{headers:H(T_KEY)}).then(r=>r.json());
-      if(!Array.isArray(mgrs)||!mgrs.length){
+      // RPC ציבורי לקריאה בלבד: משימות עם שעה + האם בוצעו היום (בלי טקסט/הערות)
+      const st=await fetch(T_URL+'/rpc/public_checklist_status',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H(T_KEY)),body:JSON.stringify({p_date:today})}).then(r=>r.json());
+      if(!Array.isArray(st)) throw new Error('status');
+      const mgrs=[...new Set(st.map(x=>x.manager_name))].sort((a,b)=>a.localeCompare(b,'he')).map(name=>({name}));
+      if(!mgrs.length){
         document.getElementById('clOverdueBody').innerHTML='<tr><td colspan="3" class="loading">אין מנהלים</td></tr>';
         return;
       }
       let rows=[];
       for(const mgr of mgrs){
-        const items=await fetch(T_URL+'/checklist_items?select=*&manager_name=eq.'+encodeURIComponent(mgr.name)+'&active=eq.true',{headers:H(T_KEY)}).then(r=>r.json());
+        const items=st.filter(x=>x.manager_name===mgr.name).map(x=>({id:x.item_id,task_time:x.task_time,day_of_week:x.day_of_week,done:x.done}));
         const filtered=Array.isArray(items)?items.filter(i=>(i.day_of_week===null||i.day_of_week===dow)&&i.task_time&&dow!==5&&dow!==6):[];
         if(!filtered.length) continue;
-        const comps=await fetch(T_URL+'/checklist_completions?select=item_id&manager_name=eq.'+encodeURIComponent(mgr.name)+'&work_date=eq.'+today,{headers:H(T_KEY)}).then(r=>r.json());
-        const doneSet=new Set(Array.isArray(comps)?comps.map(c=>c.item_id):[]);
+        const doneSet=new Set(items.filter(i=>i.done).map(i=>i.id));
         const overdue=filtered.filter(i=>{
           if(doneSet.has(i.id)) return false;
           const[h,m]=(i.task_time+':00').split(':');
@@ -517,7 +520,7 @@
       const html=rows.map(r=>{
         const diffStr=r.diffMin>=60?`${Math.floor(r.diffMin/60)}ש׳${r.diffMin%60?` ${r.diffMin%60}ד׳`:''}`:r.diffMin+'ד׳';
         return`<tr class="ff-row">
-          <td class="ff-name" style="color:#DC2626;font-weight:700">${r.name}</td>
+          <td class="ff-name" style="color:#DC2626;font-weight:700">${String(r.name).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')}</td>
           <td><span style="font-size:16px;font-weight:900;color:#DC2626;background:#FEE2E2;padding:2px 8px;border-radius:6px">${r.count}</span></td>
           <td style="font-size:9px;color:#888;direction:rtl">${r.oldest.task_time}<br/><span style="color:#DC2626;font-weight:700">${diffStr} בחריגה</span></td>
         </tr>`;

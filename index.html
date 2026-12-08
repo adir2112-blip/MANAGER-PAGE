@@ -459,7 +459,7 @@
       <div class="lock-sub">גישה מנהל בלבד</div>
     </div>
     <div class="lock-input-wrap">
-      <input class="lock-input" id="lockInput" type="password" placeholder="סיסמא" onkeydown="if(event.key==='Enter')checkPass()"/>
+      <input class="lock-input" id="lockInput" type="password" inputmode="numeric" maxlength="4" placeholder="4 ספרות (כניסת מנהל)" onkeydown="if(event.key==='Enter')checkPass()"/>
       <button class="lock-toggle" onclick="togglePass()" id="lockToggle"><i class="ti ti-eye" id="eyeIcon"></i></button>
     </div>
     <div class="lock-error" id="lockError"></div>
@@ -556,6 +556,7 @@
 </div>
 
 
+<script src="mp-auth.js"></script>
 <script>
   // ── Clock ──
   function getGreeting(h){
@@ -578,7 +579,23 @@
   tick(); setInterval(tick,30000);
 
   // ── Lock ──
-  const PASS='Q1w2e3r4!';
+  // אין סיסמה בקוד: הנעילה בודקת בשרת את כניסת המנהל הראשי (RPC manager_login, bcrypt + הגבלת ניסיונות)
+  // ומחייבת הרשאת full_admin. אם יש כבר חיבור שמור ממערכת התקינה של מנהל ראשי — נפתח בלי להקליד.
+  const DASH_ADMIN_ID='56daa3b1-6094-4353-9a6f-84a6a6fb04c0';
+  function unlockDashboard(){
+    document.getElementById('lockScreen').style.display='none';
+    document.getElementById('dashInner').classList.add('active');
+    loadAll();
+    startAutoRefresh();
+  }
+  async function trySavedAdminSession(){
+    try{
+      const saved=JSON.parse(localStorage.getItem('attendance_session')||'null');
+      if(!saved||!saved.token) return false;
+      const r=await MP.session(saved.token);
+      return !!(r&&r.ok&&MP.hasRole(r.manager,'full_admin'));
+    }catch(e){ return false; }
+  }
   function openDashboard(){
     document.getElementById('dashOverlay').classList.add('active');
     document.getElementById('lockScreen').style.display='flex';
@@ -586,22 +603,23 @@
     document.getElementById('lockInput').value='';
     document.getElementById('lockError').textContent='';
     setTimeout(()=>document.getElementById('lockInput').focus(),300);
+    trySavedAdminSession().then(ok=>{ if(ok&&document.getElementById('dashOverlay').classList.contains('active')) unlockDashboard(); });
   }
   function closeDashboard(){
     document.getElementById('dashOverlay').classList.remove('active');
     clearInterval(autoRefreshInterval);
     clearInterval(countdownInterval);
   }
-  function checkPass(){
-    if(document.getElementById('lockInput').value===PASS){
-      document.getElementById('lockScreen').style.display='none';
-      document.getElementById('dashInner').classList.add('active');
-      loadAll();
-      startAutoRefresh();
+  async function checkPass(){
+    const inp=document.getElementById('lockInput');
+    let res=null;
+    try{ res=await MP.login(DASH_ADMIN_ID,inp.value.trim()); }catch(e){}
+    if(res&&res.ok&&MP.hasRole(res.manager,'full_admin')){
+      MP.logout(res.token); // הנעילה צריכה רק אימות, לא חיבור פתוח
+      unlockDashboard();
     } else {
-      const inp=document.getElementById('lockInput');
       inp.classList.add('error');
-      document.getElementById('lockError').textContent='סיסמא שגויה, נסה שנית';
+      document.getElementById('lockError').textContent=res&&res.error==='locked'?MP.loginError('locked'):(res?'סיסמא שגויה, נסה שנית':'שגיאת חיבור, נסה שוב');
       setTimeout(()=>inp.classList.remove('error'),400);
     }
   }
