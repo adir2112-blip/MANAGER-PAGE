@@ -286,25 +286,20 @@
       spinning('yRefBtn',true);
       const body=document.getElementById('yirutimBody');
       try{
-        const res=await fetch(Y_URL+'/yirutim?select=activity,created_at&status=eq.טרם טופל&order=created_at.asc',{
-          headers:{...hdr(Y_KEY),'Range-Unit':'items','Range':'0-4999'}
-        });
-        const data=await res.json();
-        if(!Array.isArray(data)||data.length===0){
+        // סיכום לפי פעילות מ-RPC (ללא שמות/טלפונים) — הטבלה עצמה סגורה ל-anon
+        const res=await fetch(Y_URL+'/rpc/yirutim_pending_summary',{method:'POST',headers:hdr(Y_KEY),body:'{}'});
+        const summary=await res.json();
+        const rows=Array.isArray(summary)?summary.filter(s=>Number(s.waiting)>0):[];
+        if(rows.length===0){
           body.innerHTML='<tr class="empty-row"><td colspan="3">אין ממתינים</td></tr>';
           ['statTotal','statWaiting','statActivities'].forEach(id=>document.getElementById(id).textContent='0');
           return;
         }
-        document.getElementById('statTotal').textContent=data.length;
-        document.getElementById('statWaiting').textContent=data.length;
+        const totalWaiting=rows.reduce((s,r)=>s+Number(r.waiting),0);
+        document.getElementById('statTotal').textContent=totalWaiting;
+        document.getElementById('statWaiting').textContent=totalWaiting;
         const grouped={};
-        data.forEach(r=>{
-          const act=r.activity||'—';
-          if(!grouped[act]) grouped[act]={waiting:0,oldestWaiting:null};
-          grouped[act].waiting++;
-          if(!grouped[act].oldestWaiting||r.created_at<grouped[act].oldestWaiting)
-            grouped[act].oldestWaiting=r.created_at;
-        });
+        rows.forEach(r=>{ grouped[r.activity||'—']={waiting:Number(r.waiting),oldestWaiting:r.oldest_waiting}; });
         document.getElementById('statActivities').textContent=Object.keys(grouped).length;
         const sorted=Object.entries(grouped).sort((a,b)=>b[1].waiting-a[1].waiting);
         let html='';

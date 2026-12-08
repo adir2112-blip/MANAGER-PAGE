@@ -652,28 +652,19 @@
     spinning('yRefBtn',true);
     const body=document.getElementById('yirutimBody');
     try{
-      const res=await fetch(Y_URL+'/yirutim?select=*&order=created_at.asc',{headers:hdr(Y_KEY)});
+      // סיכום לפי פעילות מ-RPC (ללא שמות/טלפונים) — הטבלה עצמה סגורה ל-anon
+      const res=await fetch(Y_URL+'/rpc/yirutim_pending_summary',{method:'POST',headers:hdr(Y_KEY),body:'{}'});
       const data=await res.json();
       if(!Array.isArray(data)||data.length===0){
         body.innerHTML='<tr class="empty-row"><td colspan="3">אין נתונים</td></tr>';
         ['statTotal','statWaiting','statActivities'].forEach(id=>document.getElementById(id).textContent='0');
         return;
       }
-      document.getElementById('statTotal').textContent=data.length;
+      document.getElementById('statTotal').textContent=data.reduce((s,r)=>s+Number(r.total),0);
 
-      // Group by activity, count waiting, find oldest created_at per activity
+      // Group by activity: waiting count + oldest waiting created_at
       const grouped={};
-      data.forEach(r=>{
-        const act=r.activity||'—';
-        if(!grouped[act]) grouped[act]={waiting:0,oldestWaiting:null};
-        // רק "טרם טופל" בדיוק = ממתין
-        const isWaiting=(r.status||'').trim()==='טרם טופל';
-        if(isWaiting){
-          grouped[act].waiting++;
-          if(!grouped[act].oldestWaiting || r.created_at < grouped[act].oldestWaiting)
-            grouped[act].oldestWaiting = r.created_at;
-        }
-      });
+      data.forEach(r=>{ grouped[r.activity||'—']={waiting:Number(r.waiting),oldestWaiting:r.oldest_waiting}; });
 
       const totalWaiting=Object.values(grouped).reduce((s,g)=>s+g.waiting,0);
       document.getElementById('statWaiting').textContent=totalWaiting;
