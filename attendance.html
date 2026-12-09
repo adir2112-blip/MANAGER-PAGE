@@ -1183,11 +1183,48 @@ async function revalidateSession(key){
     const r=await MP.session(m.token);
     if(!r) return;
     // טוקן פג/בוטל (למשל סיסמה שונתה) — מתנתק
-    if(!r.ok||!r.manager){ try{localStorage.removeItem(key);}catch(e){} location.reload(); return; }
+    if(!r.ok||!r.manager){
+      if(key==='attendance_session'&&typeof sessionLost==='function'){ sessionLost(); return; }
+      try{localStorage.removeItem(key);}catch(e){} location.reload(); return;
+    }
     const d=r.manager;
     if(d.name!==m.name||d.activity!==m.activity){ try{localStorage.setItem(key,JSON.stringify(Object.assign({},d,{token:m.token})));}catch(e){} location.reload(); }
   }catch(e){}
 }
+
+// ── שמירה בטוחה: אם ה-session פג, לא מציגים "נשמר" — מבקשים כניסה מחדש ושומרים את מה שהוקלד ──
+let pendingHours=null;
+async function ensureSession(){
+  try{
+    const r=await MP.session(currentManager&&currentManager.token);
+    if(r&&r.ok&&r.manager) return true;
+    if(r) return false;            // השרת ענה שהטוקן לא תקף
+  }catch(e){ return null; }        // אין חיבור
+  return null;
+}
+function sessionLost(){
+  // שומרים את כל השעות שהוקלדו כדי להחזיר אותן אחרי הכניסה
+  pendingHours={};
+  document.querySelectorAll('input.hours-input[id^="h_"]').forEach(i=>{ if(i.value!=='') pendingHours[i.id]=i.value; });
+  if(Object.keys(pendingHours).length){ try{ sessionStorage.setItem('pending_hours',JSON.stringify(pendingHours)); }catch(e){} }
+  else pendingHours=null;
+  const keep=currentManager&&currentManager.id;
+  doLogout();
+  if(keep){ const b=[...document.querySelectorAll('.manager-btn')].find(x=>x._mgr&&x._mgr.id===keep); if(b) b.classList.add('selected'); }
+  document.getElementById('loginError').textContent='החיבור פג. הזן שוב 4 ספרות — השעות שהקלדת יחזרו, ואז לחץ שמור';
+  document.getElementById('pinInput').focus();
+}
+function restorePendingHours(){
+  let ph=pendingHours;
+  if(!ph){ try{ ph=JSON.parse(sessionStorage.getItem('pending_hours')||'null'); }catch(e){} }
+  if(!ph) return;
+  pendingHours=null; try{ sessionStorage.removeItem('pending_hours'); }catch(e){}
+  let n=0;
+  Object.entries(ph).forEach(([id,v])=>{ const i=document.getElementById(id); if(i&&!i.disabled){ i.value=v; n++; } });
+  if(n){ refreshTotals(); toast('השעות שהקלדת הוחזרו — לחץ "שמור" כדי לשמור אותן',6000); }
+}
+// מחשב שהתעורר משינה / לשונית שחזרו אליה: בודקים מיד שהחיבור עדיין תקף
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&currentManager&&currentManager.token) revalidateSession('attendance_session'); });
 
 async function initApp(){
   const today=getToday();
@@ -1199,6 +1236,7 @@ async function initApp(){
     CALLS_MANAGERS.includes(currentManager.id)?loadManagerCalls():Promise.resolve()
   ]);
   renderAll(today);
+  restorePendingHours();
 }
 // דף שנשאר פתוח כל היום: מאריך את ה-session כל 30 דק' (ומתנתק אם בוטל)
 setInterval(()=>{ if(currentManager&&currentManager.token) revalidateSession('attendance_session'); },30*60*1000);
@@ -1438,6 +1476,11 @@ async function saveSubGroup(btn){
   const btnKey=btn.dataset.key;
   const saveBtn=document.getElementById('sbtn_'+btnKey);
   if(saveBtn){saveBtn.innerHTML='<i class="ti ti-loader-2" style="animation:spin .6s linear infinite;display:inline-block"></i>&nbsp;שומר...';saveBtn.disabled=true;}
+  const resetBtn=()=>{ if(saveBtn){ saveBtn.innerHTML='<i class="ti ti-device-floppy"></i>&nbsp;שמור'; saveBtn.disabled=false; } };
+  const ok=await ensureSession();
+  if(ok===false){ resetBtn(); sessionLost(); return; }
+  if(ok===null){ resetBtn(); toast('אין חיבור לשרת — השעות לא נשמרו. בדוק אינטרנט ונסה שוב',6000); return; }
+  let failed=0;
   for(const agentId of agentIds){
     const inp=document.getElementById('h_'+agentId);
     if(!inp) continue;
@@ -1445,13 +1488,25 @@ async function saveSubGroup(btn){
     const agent=allAgents.find(a=>a.id===agentId);
     const existing=allHours[agentId];
     const payload={hours:hrs,updated_by:currentManager.name,updated_at:new Date().toISOString()};
-    if(existing){
-      await fetch(SB_URL+'/work_hours?id=eq.'+existing.id,{method:'PATCH',headers:H,body:JSON.stringify(payload)});
-    } else {
-      await fetch(SB_URL+'/work_hours',{method:'POST',headers:H,body:JSON.stringify({
-        agent_id:agentId,agent_name:agent?.name||'',activity:agent?.activity||'',work_date:today,...payload
-      })});
-    }
+    try{
+      let r;
+      if(existing){
+        r=await fetch(SB_URL+'/work_hours?id=eq.'+existing.id,{method:'PATCH',headers:H,body:JSON.stringify(payload)});
+      } else {
+        r=await fetch(SB_URL+'/work_hours',{method:'POST',headers:H,body:JSON.stringify({
+          agent_id:agentId,agent_name:agent?.name||'',activity:agent?.activity||'',work_date:today,...payload
+        })});
+      }
+      const rows=r.ok?await r.json().catch(()=>null):null;
+      if(!r.ok||!Array.isArray(rows)||!rows.length) failed++;
+    }catch(e){ failed++; }
+  }
+  if(failed){
+    resetBtn();
+    toast('❌ השמירה נכשלה ל-'+failed+' נציגים — השעות לא נשמרו. נסה שוב',7000);
+    const again=await ensureSession();
+    if(again===false) sessionLost();
+    return;
   }
   // עדכן allHours בלי לבנות מחדש
   await loadTodayHours(today);
