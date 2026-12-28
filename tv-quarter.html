@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet"/>
 <style>
   :root{
+    --fm:1; --fs:1;
     --u:min(calc(100vw / 30), calc(100vh / 54));   /* scale unit: fits long-narrow screens */
     --bg:#EAF0F8; --card:#FFFFFF; --card2:#FBFCFE; --line:#DCE3EF;
     --txt:#101B30; --mute:#5D6985; --dim:#A6B0C5;
@@ -47,20 +48,20 @@
   #salesCard{flex:2.4;border-color:rgba(14,168,102,.35)}
   #salesCard::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 85% 0%,rgba(14,168,102,.10),transparent 55%);pointer-events:none}
   .hero{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:calc(var(--u)*.45)}
-  .hero-num{font-size:calc(var(--u)*4.2);font-weight:900;line-height:.85;color:var(--green);font-variant-numeric:tabular-nums;letter-spacing:-3px;text-shadow:0 2px calc(var(--u)*.6) rgba(14,168,102,.20)}
+  .hero-num{font-size:calc(var(--u)*4.2*var(--fm));font-weight:900;line-height:.85;color:var(--green);font-variant-numeric:tabular-nums;letter-spacing:-3px;text-shadow:0 2px calc(var(--u)*.6) rgba(14,168,102,.20)}
   .hero-lbl{font-size:calc(var(--u)*.7);color:var(--mute);font-weight:700;margin-top:calc(var(--u)*.2)}
   .kpis{display:flex;gap:calc(var(--u)*.8);text-align:center}
-  .kpi b{display:block;font-size:calc(var(--u)*1.35);font-weight:900;font-variant-numeric:tabular-nums}
+  .kpi b{display:block;font-size:calc(var(--u)*1.35*var(--fm));font-weight:900;font-variant-numeric:tabular-nums}
   .kpi span{font-size:calc(var(--u)*.55);color:var(--mute);font-weight:700}
   .lb{display:flex;flex-direction:column;gap:calc(var(--u)*.28)}
   .lb-row{display:grid;grid-template-columns:calc(var(--u)*1.3) 1fr auto;align-items:center;gap:calc(var(--u)*.4)}
   .medal{font-size:calc(var(--u)*.95);text-align:center;font-weight:900;color:var(--dim)}
   .lb-mid{min-width:0}
   .lb-name{font-size:calc(var(--u)*.78);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .lb-sub{font-size:calc(var(--u)*.52);color:var(--mute)}
+  .lb-sub{font-size:calc(var(--u)*.52*var(--fs));color:var(--mute)}
   .bar{height:calc(var(--u)*.32);background:#E7ECF4;border-radius:999px;overflow:hidden;margin-top:calc(var(--u)*.12)}
   .bar>div{height:100%;border-radius:999px;background:linear-gradient(90deg,#34D399,var(--green));transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
-  .lb-num{font-size:calc(var(--u)*1.25);font-weight:900;font-variant-numeric:tabular-nums;min-width:calc(var(--u)*1.4);text-align:center}
+  .lb-num{font-size:calc(var(--u)*1.25*var(--fm));font-weight:900;font-variant-numeric:tabular-nums;min-width:calc(var(--u)*1.4);text-align:center}
   .lb-row.zero .lb-name,.lb-row.zero .lb-num{color:var(--dim)}
   .lb-row.top .lb-num{color:var(--green)}
   .toast{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(255,255,255,.9);
@@ -78,8 +79,8 @@
   .li.r{border-right-color:var(--red)} .li.a{border-right-color:var(--amber)} .li.g{border-right-color:var(--green)}
   .li-n{font-size:calc(var(--u)*.6);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   .li-v{display:flex;align-items:center;gap:calc(var(--u)*.25);flex-shrink:0}
-  .li-v b{font-size:calc(var(--u)*1.2);font-weight:900;font-variant-numeric:tabular-nums}
-  .li-v small{font-size:calc(var(--u)*.8);color:var(--mute);font-weight:800;white-space:nowrap}
+  .li-v b{font-size:calc(var(--u)*1.2*var(--fm));font-weight:900;font-variant-numeric:tabular-nums}
+  .li-v small{font-size:calc(var(--u)*.8*var(--fs));color:var(--mute);font-weight:800;white-space:nowrap}
   .r-t{color:var(--red)} .a-t{color:var(--amber)} .g-t{color:var(--green)}
 
   /* taqan gauges */
@@ -87,27 +88,31 @@
   .gauge{margin-bottom:calc(var(--u)*.28)}
   .g-top{display:flex;justify-content:space-between;align-items:baseline}
   .g-n{font-size:calc(var(--u)*.66);font-weight:800}
-  .g-by{font-size:calc(var(--u)*.45);color:var(--mute);margin-inline-start:calc(var(--u)*.25);font-weight:500}
-  .g-v{font-size:calc(var(--u)*1.15);font-weight:900;font-variant-numeric:tabular-nums}
+  .g-by{font-size:calc(var(--u)*.45*var(--fs));color:var(--mute);margin-inline-start:calc(var(--u)*.25);font-weight:500}
+  .g-v{font-size:calc(var(--u)*1.15*var(--fm));font-weight:900;font-variant-numeric:tabular-nums}
   .g-track{position:relative;height:calc(var(--u)*.36);background:#E7ECF4;border-radius:999px;overflow:visible;margin-top:calc(var(--u)*.1)}
   .g-fill{height:100%;border-radius:999px;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
   .g-mark{position:absolute;top:calc(var(--u)*-.12);bottom:calc(var(--u)*-.12);width:2px;background:rgba(16,27,48,.55)}
   .g-sum{margin:calc(var(--u)*.05) 0 calc(var(--u)*.4);display:flex;justify-content:space-between;align-items:center;padding:calc(var(--u)*.3) calc(var(--u)*.5);border-radius:calc(var(--u)*.4);background:linear-gradient(90deg,#1E78E0,#3B8FF0);color:#fff;font-size:calc(var(--u)*.78);font-weight:800;box-shadow:0 3px 10px rgba(30,120,224,.25)}
-  .g-sum b{background:#fff;padding:calc(var(--u)*.05) calc(var(--u)*.4);border-radius:calc(var(--u)*.3);font-size:calc(var(--u)*1.3)!important;font-weight:900;font-variant-numeric:tabular-nums}
+  .g-sum b{background:#fff;padding:calc(var(--u)*.05) calc(var(--u)*.4);border-radius:calc(var(--u)*.3);font-size:calc(var(--u)*1.3*var(--fm))!important;font-weight:900;font-variant-numeric:tabular-nums}
 
   /* manager calls + checklist */
   .row3{display:flex;gap:calc(var(--u)*.55);flex:1.15;min-height:0}
   .row3 .card{flex:1}
   .big2{display:flex;gap:calc(var(--u)*.4);height:100%}
   .bt{flex:1;border-radius:calc(var(--u)*.45);padding:calc(var(--u)*.3);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
-  .bt b{font-size:calc(var(--u)*1.9);font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
-  .bt span{font-size:calc(var(--u)*.5);font-weight:700;color:var(--mute);margin-top:calc(var(--u)*.15)}
-  .bt small{font-size:calc(var(--u)*.45);color:var(--dim)}
+  .bt b{font-size:calc(var(--u)*1.9*var(--fm));font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+  .bt span{font-size:calc(var(--u)*.5*var(--fs));font-weight:700;color:var(--mute);margin-top:calc(var(--u)*.15)}
+  .bt small{font-size:calc(var(--u)*.45*var(--fs));color:var(--dim)}
   .bt.r{background:rgba(227,52,74,.08)} .bt.r b{color:var(--red)}
   .bt.a{background:rgba(224,135,0,.09)} .bt.a b{color:var(--amber)}
   .bt.g{background:rgba(14,168,102,.08)} .bt.g b{color:var(--green)}
   #clCard.alert{border-color:rgba(227,52,74,.6);animation:glow 1.8s infinite}
   @keyframes glow{50%{box-shadow:0 0 calc(var(--u)*.8) rgba(227,52,74,.25)}}
+  .fz{display:flex;gap:calc(var(--u)*.25);align-items:center;opacity:.35;transition:opacity .3s}
+  .fz:hover{opacity:1}
+  .fz div{display:flex;align-items:center;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:1px 4px;font-size:calc(var(--u)*.45);color:var(--mute);font-weight:700}
+  .fz button{border:0;background:var(--line);color:var(--txt);width:calc(var(--u)*.75);height:calc(var(--u)*.75);border-radius:50%;font-weight:900;font-size:calc(var(--u)*.55);cursor:pointer;line-height:1}
 </style>
 </head>
 <body>
@@ -115,6 +120,7 @@
   <div class="hdr">
     <div class="brand"><div class="live"></div>מרכז אדיר</div>
     <div class="hdr-left">
+      <div class="fz"><div><button onclick="fz('fm',-1)">−</button>מספרים<button onclick="fz('fm',1)">+</button></div><div><button onclick="fz('fs',-1)">−</button>משנה<button onclick="fz('fs',1)">+</button></div></div>
       <div class="clock"><b id="hClock">--:--</b><small id="hDate"></small></div>
       <div class="ring" title="רענון">
         <svg viewBox="0 0 36 36" width="100%" height="100%"><circle cx="18" cy="18" r="15" fill="none" stroke="#DCE3EF" stroke-width="4"/>
@@ -299,7 +305,7 @@ async function loadTaqan(){
       if(!ag){ html+=`<div class="gauge"><div class="g-top"><span class="g-n">${act}</span><span class="g-by">טרם נשלח · יעד ${GOALS[act]}</span></div><div class="g-track"></div></div>`+after; return; }
       const v=ag.hours/(DIVS[act]||9); const goal=GOALS[act]||1; const w=Math.min(100,v/goal*100);
       const t=ag.at?new Date(ag.at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):'';
-      html+=`<div class="gauge"><div class="g-top"><span class="g-n">${act}<span class="g-by">${esc(ag.by||'')} ${t}</span></span><span class="g-v" style="color:${col(v,goal)}">${v.toFixed(2)}<span style="font-size:calc(var(--u)*.68);color:var(--mute);font-weight:800"> / ${goal}</span></span></div>
+      html+=`<div class="gauge"><div class="g-top"><span class="g-n">${act}<span class="g-by">${esc(ag.by||'')} ${t}</span></span><span class="g-v" style="color:${col(v,goal)}">${v.toFixed(2)}<span style="font-size:calc(var(--u)*.68*var(--fs));color:var(--mute);font-weight:800"> / ${goal}</span></span></div>
         <div class="g-track"><div class="g-fill" style="width:${w}%;background:${col(v,goal)}"></div></div></div>`+after;
     });
     $('tqBody').innerHTML=html;
@@ -320,8 +326,8 @@ async function loadManagerCalls(){
     const old=over&&over.oldest_breach_date?ddmm(String(over.oldest_breach_date).slice(0,10)):null;
     $('mcBody').innerHTML=`<div class="big2">
       <div class="bt ${n?'r':'g'}" style="flex:1.4"><b>${n??'—'}</b><span>לא טופלו מעל 2 ימי עסקים</span>
-        <small style="font-size:calc(var(--u)*.62);font-weight:800;color:${n?'var(--red)':'var(--dim)'}">${old?'הישנה ביותר: '+old:(n===0?'✓ אין חריגות':'')}</small></div>
-      <div class="bt ${open?'a':'g'}"><b>${open??'—'}</b><span>ממתינות לטיפול</span><small style="font-size:calc(var(--u)*.62);font-weight:800;color:var(--mute)">${openOld?'הישנה ביותר: '+openOld:'סה״כ פתוחות'}</small></div></div>`;
+        <small style="font-size:calc(var(--u)*.62*var(--fs));font-weight:800;color:${n?'var(--red)':'var(--dim)'}">${old?'הישנה ביותר: '+old:(n===0?'✓ אין חריגות':'')}</small></div>
+      <div class="bt ${open?'a':'g'}"><b>${open??'—'}</b><span>ממתינות לטיפול</span><small style="font-size:calc(var(--u)*.62*var(--fs));font-weight:800;color:var(--mute)">${openOld?'הישנה ביותר: '+openOld:'סה״כ פתוחות'}</small></div></div>`;
   }catch(e){ $('mcBody').innerHTML='<div class="empty">שגיאה</div>'; }
 }
 
@@ -351,6 +357,11 @@ async function loadClOverdue(){
     }).join('');
   }catch(e){ $('clOverdueBody').innerHTML='<div class="empty">שגיאה</div>'; }
 }
+
+// ---- font size controls (saved per computer) ----
+function fzApply(){['fm','fs'].forEach(k=>document.documentElement.style.setProperty('--'+k,localStorage.getItem('tv_'+k)||'1'));}
+function fz(k,dir){const v=Math.max(.6,Math.min(2,+((+(localStorage.getItem('tv_'+k)||1))+dir*.1).toFixed(2)));localStorage.setItem('tv_'+k,v);fzApply();}
+fzApply();
 
 // ---- refresh loop ----
 function loadAll(){loadFF();loadYR();loadTaqan();loadManagerCalls();loadClOverdue();}
