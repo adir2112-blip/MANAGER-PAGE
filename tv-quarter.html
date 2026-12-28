@@ -78,8 +78,8 @@
   .li.r{border-right-color:var(--red)} .li.a{border-right-color:var(--amber)} .li.g{border-right-color:var(--green)}
   .li-n{font-size:calc(var(--u)*.6);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   .li-v{display:flex;align-items:center;gap:calc(var(--u)*.25);flex-shrink:0}
-  .li-v b{font-size:calc(var(--u)*.95);font-weight:900;font-variant-numeric:tabular-nums}
-  .li-v small{font-size:calc(var(--u)*.66);color:var(--mute);font-weight:800;white-space:nowrap}
+  .li-v b{font-size:calc(var(--u)*1.2);font-weight:900;font-variant-numeric:tabular-nums}
+  .li-v small{font-size:calc(var(--u)*.8);color:var(--mute);font-weight:800;white-space:nowrap}
   .r-t{color:var(--red)} .a-t{color:var(--amber)} .g-t{color:var(--green)}
 
   /* taqan gauges */
@@ -88,12 +88,12 @@
   .g-top{display:flex;justify-content:space-between;align-items:baseline}
   .g-n{font-size:calc(var(--u)*.66);font-weight:800}
   .g-by{font-size:calc(var(--u)*.45);color:var(--mute);margin-inline-start:calc(var(--u)*.25);font-weight:500}
-  .g-v{font-size:calc(var(--u)*.9);font-weight:900;font-variant-numeric:tabular-nums}
+  .g-v{font-size:calc(var(--u)*1.15);font-weight:900;font-variant-numeric:tabular-nums}
   .g-track{position:relative;height:calc(var(--u)*.36);background:#E7ECF4;border-radius:999px;overflow:visible;margin-top:calc(var(--u)*.1)}
   .g-fill{height:100%;border-radius:999px;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
   .g-mark{position:absolute;top:calc(var(--u)*-.12);bottom:calc(var(--u)*-.12);width:2px;background:rgba(16,27,48,.55)}
-  .g-sum{margin:calc(var(--u)*.05) 0 calc(var(--u)*.4);display:flex;justify-content:space-between;align-items:center;padding:calc(var(--u)*.3) calc(var(--u)*.5);border-radius:calc(var(--u)*.4);background:linear-gradient(90deg,#1E78E0,#3B8FF0);color:#fff;font-size:calc(var(--u)*.68);font-weight:800;box-shadow:0 3px 10px rgba(30,120,224,.25)}
-  .g-sum b{background:#fff;padding:calc(var(--u)*.05) calc(var(--u)*.4);border-radius:calc(var(--u)*.3);font-size:calc(var(--u)*1.05)!important;font-weight:900;font-variant-numeric:tabular-nums}
+  .g-sum{margin:calc(var(--u)*.05) 0 calc(var(--u)*.4);display:flex;justify-content:space-between;align-items:center;padding:calc(var(--u)*.3) calc(var(--u)*.5);border-radius:calc(var(--u)*.4);background:linear-gradient(90deg,#1E78E0,#3B8FF0);color:#fff;font-size:calc(var(--u)*.78);font-weight:800;box-shadow:0 3px 10px rgba(30,120,224,.25)}
+  .g-sum b{background:#fff;padding:calc(var(--u)*.05) calc(var(--u)*.4);border-radius:calc(var(--u)*.3);font-size:calc(var(--u)*1.3)!important;font-weight:900;font-variant-numeric:tabular-nums}
 
   /* manager calls + checklist */
   .row3{display:flex;gap:calc(var(--u)*.55);flex:1.15;min-height:0}
@@ -299,7 +299,7 @@ async function loadTaqan(){
       if(!ag){ html+=`<div class="gauge"><div class="g-top"><span class="g-n">${act}</span><span class="g-by">טרם נשלח · יעד ${GOALS[act]}</span></div><div class="g-track"></div></div>`+after; return; }
       const v=ag.hours/(DIVS[act]||9); const goal=GOALS[act]||1; const w=Math.min(100,v/goal*100);
       const t=ag.at?new Date(ag.at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):'';
-      html+=`<div class="gauge"><div class="g-top"><span class="g-n">${act}<span class="g-by">${esc(ag.by||'')} ${t}</span></span><span class="g-v" style="color:${col(v,goal)}">${v.toFixed(2)}<span style="font-size:calc(var(--u)*.5);color:var(--mute);font-weight:700"> / ${goal}</span></span></div>
+      html+=`<div class="gauge"><div class="g-top"><span class="g-n">${act}<span class="g-by">${esc(ag.by||'')} ${t}</span></span><span class="g-v" style="color:${col(v,goal)}">${v.toFixed(2)}<span style="font-size:calc(var(--u)*.68);color:var(--mute);font-weight:800"> / ${goal}</span></span></div>
         <div class="g-track"><div class="g-fill" style="width:${w}%;background:${col(v,goal)}"></div></div></div>`+after;
     });
     $('tqBody').innerHTML=html;
