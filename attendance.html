@@ -1308,6 +1308,7 @@ function renderForecast(){
     <td style="padding:8px"><input type="number" min="0" inputmode="numeric" class="fc-input" id="fcC_${l.k}" value="${v.c??''}" oninput="fcCalc()" style="width:80px;background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:5px 8px;font-size:14px;font-weight:700;text-align:center;font-family:'Heebo',sans-serif"></td>
     <td style="padding:8px"><select id="fcH_${l.k}" onchange="fcCalc()" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:5px 8px;font-family:'Heebo',sans-serif">
       ${[1,2,3,4].map(h=>`<option value="${h}" ${(v.h||1)==h?'selected':''}>${['שעה','שעתיים','שלוש שעות','ארבע שעות'][h-1]}</option>`).join('')}
+      <option value="full" ${v.h==='full'?'selected':''}>יום עבודה מלא</option>
     </select></td>
     <td style="padding:8px;color:#666" id="fcR_${l.k}">—</td>
     <td style="padding:8px;font-weight:800;font-size:16px" id="fcF_${l.k}">—</td>
@@ -1317,9 +1318,9 @@ function renderForecast(){
 function fcCalc(){
   const st={}; let total=0, agents=0, any=false;
   FC_LINES.forEach(l=>{
-    const cEl=document.getElementById('fcC_'+l.k), h=+document.getElementById('fcH_'+l.k).value||1;
+    const cEl=document.getElementById('fcC_'+l.k), hv=document.getElementById('fcH_'+l.k).value, h=hv==='full'?l.hours:(+hv||1);
     const raw=cEl.value.trim(), c=+raw;
-    st[l.k]={c:raw===''?'':c,h};
+    st[l.k]={c:raw===''?'':c,h:hv==='full'?'full':h};
     const rEl=document.getElementById('fcR_'+l.k), fEl=document.getElementById('fcF_'+l.k), aEl=document.getElementById('fcA_'+l.k);
     if(raw===''||isNaN(c)){rEl.textContent='—';fEl.textContent='—';aEl.textContent='—';return;}
     const perH=c/h, f=Math.round(perH*l.hours); any=true; total+=f;
