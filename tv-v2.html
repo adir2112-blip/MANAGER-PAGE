@@ -79,7 +79,7 @@
   .li-n{font-size:calc(var(--u)*.6);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   .li-v{display:flex;align-items:center;gap:calc(var(--u)*.25);flex-shrink:0}
   .li-v b{font-size:calc(var(--u)*.95);font-weight:900;font-variant-numeric:tabular-nums}
-  .li-v small{font-size:calc(var(--u)*.45);color:var(--mute);font-weight:700}
+  .li-v small{font-size:calc(var(--u)*.66);color:var(--mute);font-weight:800;white-space:nowrap}
   .r-t{color:var(--red)} .a-t{color:var(--amber)} .g-t{color:var(--green)}
 
   /* taqan gauges */
@@ -295,20 +295,21 @@ async function loadTaqan(){
   }catch(e){ $('tqBody').innerHTML='<div class="empty">שגיאה</div>'; }
 }
 
-// ---- MANAGER CALLS ----
+// ---- MANAGER CALLS (מערכת קבצים: טופס שיחות מנהל, 'האם טופל ?' ריק) ----
 async function loadManagerCalls(){
   try{
-    const t=il(); const today=t.h<6?new Date(Date.now()-864e5).toISOString().slice(0,10):t.date;
-    const [sla,d]=await Promise.all([
-      fetch('https://vlhqkwwgmkriwojffced.supabase.co/functions/v1/sla-status').then(r=>r.json()).catch(()=>null),
-      fetch(T_URL+'/rpc/public_manager_calls',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H(T_KEY)),body:JSON.stringify({p_date:today})}).then(r=>r.json()).catch(()=>null)
+    const base='https://vlhqkwwgmkriwojffced.supabase.co/functions/v1/sla-status';
+    const [over,all]=await Promise.all([
+      fetch(base+'?days=2').then(r=>r.json()).catch(()=>null),
+      fetch(base+'?days=0').then(r=>r.json()).catch(()=>null)
     ]);
-    const br=sla&&sla.ok?(sla.open_breached_count??0):null;
-    const rec=Array.isArray(d)&&d.length?d[0]:null;
-    const tr=rec?(rec.in_treatment_overdue??0):null;
+    const n=over&&over.ok?over.open_breached_count:null;
+    const open=all&&all.ok?all.open_breached_count:null;
+    const old=over&&over.oldest_breach_date?ddmm(String(over.oldest_breach_date).slice(0,10)):null;
     $('mcBody').innerHTML=`<div class="big2">
-      <div class="bt ${br?'r':'g'}"><b>${br??'—'}</b><span>בחריגת SLA</span><small>${sla&&sla.oldest_breach_date?'מ-'+ddmm(sla.oldest_breach_date):''}</small></div>
-      <div class="bt ${tr?'a':'g'}"><b>${tr??'—'}</b><span>בטיפול אחרי שיחה</span><small>${rec&&rec.treatment_oldest_date?'מ-'+ddmm(rec.treatment_oldest_date):(rec?'':'אין נתונים')}</small></div></div>`;
+      <div class="bt ${n?'r':'g'}" style="flex:1.4"><b>${n??'—'}</b><span>לא טופלו מעל 2 ימי עסקים</span>
+        <small style="font-size:calc(var(--u)*.62);font-weight:800;color:${n?'var(--red)':'var(--dim)'}">${old?'הישנה ביותר: '+old:(n===0?'✓ אין חריגות':'')}</small></div>
+      <div class="bt ${open?'a':'g'}"><b>${open??'—'}</b><span>ממתינות לטיפול</span><small>סה״כ פתוחות</small></div></div>`;
   }catch(e){ $('mcBody').innerHTML='<div class="empty">שגיאה</div>'; }
 }
 
@@ -329,7 +330,7 @@ async function loadClOverdue(){
       const old=over.reduce((a,b)=>a.task_time<b.task_time?a:b); const[oh,om]=(old.task_time+':00').split(':');
       rows.push({name,count:over.length,diff:nowMin-((+oh)*60+(+om))});
     }
-    rows.sort((a,b)=>b.diff-a.diff);
+    rows.sort((a,b)=>b.count-a.count||b.diff-a.diff);
     $('clCard').classList.toggle('alert',rows.length>0);
     if(!rows.length){ $('clOverdueBody').innerHTML='<div class="ok-big">✓ אין חריגות</div>'; return; }
     $('clOverdueBody').innerHTML=rows.map(r=>{
