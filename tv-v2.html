@@ -291,7 +291,7 @@ async function loadEmails(){
     $('emBody').innerHTML=rows.map(r=>{
       const n=r.open_count||0; const c=n===0?'g':n>10?'r':n>5?'a':'g';
       let ag='',agc='g';
-      if(r.oldest_date&&n>0){ const diff=bizDays(r.oldest_date); ag=ddmm(r.oldest_date); agc=diff<=2?'g':'r'; }
+      if(r.oldest_date&&n>0){ const diff=bizDays(r.oldest_date); ag=diff===0?'היום':diff===1?'יום אחד':diff+' ימים'; agc=diff<=2?'g':'r'; }
       return `<div class="li ${c}"><div class="li-n">${esc(r.org_name)}</div>
         <div class="li-v">${ag?`<small class="${agc}-t">${ag}</small>`:''}<b class="${c}-t">${n}</b></div></div>`;
     }).join('');
