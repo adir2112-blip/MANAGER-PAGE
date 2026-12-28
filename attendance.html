@@ -378,7 +378,7 @@
         </tr></thead>
         <tbody id="fcBody"></tbody>
         <tfoot><tr style="border-top:2px solid #1A1A1A;font-weight:800">
-          <td style="padding:10px 8px" colspan="5">סה"כ</td><td style="padding:10px 8px;font-size:20px" id="fcTotal">—</td><td style="padding:10px 8px;font-size:20px;color:#1B7F3B" id="fcAgentsTotal">—</td>
+          <td style="padding:10px 8px" colspan="2">סה"כ</td><td style="padding:10px 8px;font-size:20px" id="fcCallsTotal">—</td><td colspan="2"></td><td style="padding:10px 8px;font-size:20px" id="fcTotal">—</td><td style="padding:10px 8px;font-size:20px;color:#1B7F3B" id="fcAgentsTotal">—</td>
         </tr></tfoot>
       </table></div>
       <div style="margin-top:.8rem"><button class="btn" onclick="fcReset()" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:6px 14px;cursor:pointer;font-family:'Heebo',sans-serif">נקה הכל</button></div>
@@ -1316,14 +1316,14 @@ function renderForecast(){
   fcCalc();
 }
 function fcCalc(){
-  const st={}; let total=0, agents=0, any=false;
+  const st={}; let total=0, agents=0, calls=0, any=false;
   FC_LINES.forEach(l=>{
     const cEl=document.getElementById('fcC_'+l.k), hv=document.getElementById('fcH_'+l.k).value, h=hv==='full'?l.hours:(+hv||1);
     const raw=cEl.value.trim(), c=+raw;
     st[l.k]={c:raw===''?'':c,h:hv==='full'?'full':h};
     const rEl=document.getElementById('fcR_'+l.k), fEl=document.getElementById('fcF_'+l.k), aEl=document.getElementById('fcA_'+l.k);
     if(raw===''||isNaN(c)){rEl.textContent='—';fEl.textContent='—';aEl.textContent='—';return;}
-    const perH=c/h, f=Math.round(perH*l.hours); any=true; total+=f;
+    const perH=c/h, f=Math.round(perH*l.hours); any=true; total+=f; calls+=c;
     rEl.textContent=(Math.round(perH*10)/10).toLocaleString('he-IL');
     fEl.textContent=f.toLocaleString('he-IL');
     const exact=f/(FC_PER_AGENT*(l.hours-FC_BREAK)), need=f>0?Math.ceil(exact-1e-9):0; agents+=need;
@@ -1331,6 +1331,7 @@ function fcCalc(){
   });
   document.getElementById('fcTotal').textContent=any?total.toLocaleString('he-IL'):'—';
   document.getElementById('fcAgentsTotal').textContent=any?agents:'—';
+  document.getElementById('fcCallsTotal').textContent=any?calls.toLocaleString('he-IL'):'—';
   localStorage.setItem(fcKey(),JSON.stringify(st));
 }
 function fcReset(){localStorage.removeItem(fcKey());renderForecast();}
