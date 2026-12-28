@@ -363,8 +363,26 @@
     <div class="nav-tab" onclick="switchTab('trainings')" id="tab-trainings" style="display:none">🎓 הכשרות</div>
     <div class="nav-tab" onclick="switchTab('briefings')" id="tab-briefings" style="display:none">📣 תדריכי עובדים</div>
     <div class="nav-tab" onclick="window.open('history.html','_blank')" id="tab-history">📊 היסטוריה</div>
-    <div class="nav-tab" onclick="window.open('handover.html','_blank')" id="tab-handover" style="display:none">🤝 חפיפה מובמנט</div>
+    <div class="nav-tab" onclick="switchTab('forecast')" id="tab-forecast" style="display:none">📈 צפי תקינה יומי</div>
     <div class="nav-tab admin-tab" onclick="switchTab('admin')" id="tab-admin" style="display:none">⚙️ מנהלים</div>
+  </div>
+
+  <!-- FORECAST -->
+  <div class="tab-content main" id="content-forecast">
+    <div style="background:#fff;border:1.5px solid #E8E4DC;border-radius:14px;padding:1.2rem;max-width:820px">
+      <div style="font-size:18px;font-weight:800;margin-bottom:.3rem">📈 צפי תקינה יומי</div>
+      <div style="font-size:13px;color:#888;margin-bottom:1rem">מזינים כמה שיחות נכנסו ועל כמה זמן — המערכת מחשבת שיחות לשעה ומכפילה בשעות שהקו פתוח.</div>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">
+        <thead><tr style="text-align:right;color:#888;font-size:12px">
+          <th style="padding:8px">פעילות</th><th style="padding:8px">שעות הקו</th><th style="padding:8px">כמות שיחות</th><th style="padding:8px">על כמה זמן</th><th style="padding:8px">לשעה</th><th style="padding:8px">צפי יומי</th>
+        </tr></thead>
+        <tbody id="fcBody"></tbody>
+        <tfoot><tr style="border-top:2px solid #1A1A1A;font-weight:800">
+          <td style="padding:10px 8px" colspan="5">סה"כ צפי יומי</td><td style="padding:10px 8px;font-size:20px" id="fcTotal">—</td>
+        </tr></tfoot>
+      </table></div>
+      <div style="margin-top:.8rem"><button class="btn" onclick="fcReset()" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:6px 14px;cursor:pointer;font-family:'Heebo',sans-serif">נקה הכל</button></div>
+    </div>
   </div>
 
   <!-- HOURS -->
@@ -1149,7 +1167,7 @@ function enterApp(){
   document.getElementById('app').style.display='block';
   document.getElementById('currentManagerName').textContent=currentManager.name;
   if(FULL_ADMIN.includes(currentManager.id)) document.getElementById('tab-admin').style.display='';
-  if(FULL_ADMIN.includes(currentManager.id)) document.getElementById('tab-handover').style.display='';
+  if(FULL_ADMIN.includes(currentManager.id)) document.getElementById('tab-forecast').style.display='';
   if(TRAINING_MANAGERS.includes(currentManager.id)) document.getElementById('tab-trainings').style.display='';
   document.getElementById('tab-briefings').style.display='';
   document.getElementById('tab-checklist').style.display='';
@@ -1269,6 +1287,46 @@ document.addEventListener('keydown',e=>{
   }
 });
 
+
+// ===== צפי תקינה יומי =====
+const FC_LINES=[
+  {k:'clalit',name:'כללית אקטיב',label:'08:00–18:00',hours:10},
+  {k:'meuhedet',name:'מאוחדת WOW',label:'09:00–16:30',hours:7.5},
+  {k:'leumit',name:'לאומית FIT',label:'10:00–16:00',hours:6},
+  {k:'briut',name:'עובדים בריא',label:'09:00–17:30',hours:8.5},
+  {k:'meof',name:'מעוף לעמית',label:'09:00–17:00',hours:8}
+];
+function fcKey(){return 'fc_'+new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});}
+function fcLoad(){try{return JSON.parse(localStorage.getItem(fcKey())||'{}')}catch(e){return {}}}
+function renderForecast(){
+  const st=fcLoad(), b=document.getElementById('fcBody'); if(!b) return;
+  b.innerHTML=FC_LINES.map(l=>{const v=st[l.k]||{};return `<tr style="border-top:1px solid #F0ECE4">
+    <td style="padding:8px;font-weight:700">${l.name}</td>
+    <td style="padding:8px;color:#666">${l.label} <span style="font-size:12px">(${l.hours} ש')</span></td>
+    <td style="padding:8px"><input type="number" min="0" inputmode="numeric" class="fc-input" id="fcC_${l.k}" value="${v.c??''}" oninput="fcCalc()" style="width:80px;background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:5px 8px;font-size:14px;font-weight:700;text-align:center;font-family:'Heebo',sans-serif"></td>
+    <td style="padding:8px"><select id="fcH_${l.k}" onchange="fcCalc()" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:5px 8px;font-family:'Heebo',sans-serif">
+      ${[1,2,3,4].map(h=>`<option value="${h}" ${(v.h||1)==h?'selected':''}>${['שעה','שעתיים','שלוש שעות','ארבע שעות'][h-1]}</option>`).join('')}
+    </select></td>
+    <td style="padding:8px;color:#666" id="fcR_${l.k}">—</td>
+    <td style="padding:8px;font-weight:800;font-size:16px" id="fcF_${l.k}">—</td></tr>`}).join('');
+  fcCalc();
+}
+function fcCalc(){
+  const st={}; let total=0, any=false;
+  FC_LINES.forEach(l=>{
+    const cEl=document.getElementById('fcC_'+l.k), h=+document.getElementById('fcH_'+l.k).value||1;
+    const raw=cEl.value.trim(), c=+raw;
+    st[l.k]={c:raw===''?'':c,h};
+    const rEl=document.getElementById('fcR_'+l.k), fEl=document.getElementById('fcF_'+l.k);
+    if(raw===''||isNaN(c)){rEl.textContent='—';fEl.textContent='—';return;}
+    const perH=c/h, f=Math.round(perH*l.hours); any=true; total+=f;
+    rEl.textContent=(Math.round(perH*10)/10).toLocaleString('he-IL');
+    fEl.textContent=f.toLocaleString('he-IL');
+  });
+  document.getElementById('fcTotal').textContent=any?total.toLocaleString('he-IL'):'—';
+  localStorage.setItem(fcKey(),JSON.stringify(st));
+}
+function fcReset(){localStorage.removeItem(fcKey());renderForecast();}
 function switchTab(tab){
   document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
@@ -1277,6 +1335,7 @@ function switchTab(tab){
   if(tab==='agents') loadAgentsTable();
   if(tab==='trainings') loadTrainings();
   if(tab==='briefings') loadBriefings();
+  if(tab==='forecast') renderForecast();
   if(tab==='admin'){ loadManagersTable(); loadAlertSettings(); loadThresholds(); loadManagerReports(); loadAllManagers().then(populateReportsSelects); }
   if(tab==='checklist'){
     loadAllManagers().then(()=>{
