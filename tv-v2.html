@@ -114,6 +114,19 @@
   .fz:hover{opacity:1}
   .fz div{display:flex;align-items:center;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:1px 4px;font-size:calc(var(--u)*.45);color:var(--mute);font-weight:700}
   .fz button{border:0;background:var(--line);color:var(--txt);width:calc(var(--u)*.75);height:calc(var(--u)*.75);border-radius:50%;font-weight:900;font-size:calc(var(--u)*.55);cursor:pointer;line-height:1}
+  /* wide-enough screens: use the width instead of stacking */
+  .sales-grid{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*.7);align-items:center}
+  .sales-grid .hero{flex-direction:column;align-items:center;justify-content:center;margin:0;padding-inline-end:calc(var(--u)*.6);border-inline-end:1px solid var(--line);text-align:center}
+  .sales-grid .hero-num{font-size:calc(var(--u)*4*var(--fm))}
+  .sales-grid .kpis{margin-top:calc(var(--u)*.35);gap:calc(var(--u)*.55)}
+  #tqBody{display:grid;grid-template-columns:1fr 1fr;column-gap:calc(var(--u)*.8)}
+  #tqBody .g-sum{grid-column:1 / -1}
+  #tqBody .empty{grid-column:1 / -1}
+  @media (max-width:430px){
+    .sales-grid{grid-template-columns:1fr}
+    .sales-grid .hero{flex-direction:row;justify-content:space-between;border:0;padding:0}
+    #tqBody{grid-template-columns:1fr}
+  }
 </style>
 </head>
 <body>
@@ -133,6 +146,7 @@
   <!-- SALES -->
   <div class="card" id="salesCard">
     <div class="card-h"><div class="card-t"><i>🏆</i>FREEFIT · מכירות היום</div><div class="pill g" id="ffUpd">חי</div></div>
+    <div class="sales-grid">
     <div class="hero">
       <div><div class="hero-num" id="tSales">—</div><div class="hero-lbl">מכירות היום</div></div>
       <div class="kpis">
@@ -142,6 +156,7 @@
       </div>
     </div>
     <div class="body"><div class="lb" id="ffBody"><div class="empty">טוען...</div></div></div>
+    </div>
     <div class="toast" id="toast"><b>🎉</b><span id="toastTxt">מכירה חדשה!</span></div>
   </div>
 
