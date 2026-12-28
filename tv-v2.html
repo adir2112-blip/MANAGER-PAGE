@@ -278,7 +278,7 @@ async function loadTaqan(){
     const DIVS={מובמנט:9,מאוחדת:8,'פריפיט שירות':9,'פריפיט מכירות':9};
     const order=['מובמנט','מאוחדת','פריפיט שירות','פריפיט מכירות'];
     const GOALS={מובמנט:13,מאוחדת:4,'פריפיט שירות':5.4,'פריפיט מכירות':3};
-    const col=(v,goal)=>v>=goal?'var(--green)':v>=goal*.8?'var(--amber)':'var(--red)';
+    const col=(v,goal)=>v<goal*.8?'var(--red)':v>goal*1.2?'var(--amber)':'var(--green)';  // green = within ±20% of goal
     let html='';
     const mH=g['מובמנט']?.hours||0, meH=g['מאוחדת']?.hours||0; const tot=(mH/9)+(meH/8);
     const tc=col(tot,GOALS['מובמנט']+GOALS['מאוחדת']);
