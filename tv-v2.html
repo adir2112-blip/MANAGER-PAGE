@@ -189,9 +189,19 @@ function countUp(el,to){
   requestAnimationFrame(step);
 }
 function ddmm(d){return d?new Date(d+'T12:00:00').toLocaleDateString('he-IL',{day:'2-digit',month:'2-digit'}):'—';}
+// business days (Sun-Thu) from the item's Israel date to today, Fri/Sat ignored
+function ilDate(d){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(new Date(d));}
+function bizDays(d){
+  if(!d) return null;
+  const from=String(d).length<=10?String(d):ilDate(d), to=il().date;
+  let n=0; const cur=new Date(from+'T12:00:00Z'), end=new Date(to+'T12:00:00Z');
+  cur.setUTCDate(cur.getUTCDate()+1);
+  while(cur<=end){ const w=cur.getUTCDay(); if(w!==5&&w!==6) n++; cur.setUTCDate(cur.getUTCDate()+1); }
+  return n;
+}
 function daysAgo(d){
-  if(!d)return null; const diff=Math.floor((Date.now()-new Date(d))/864e5);
-  if(diff===0)return{l:'היום',c:'g'}; if(diff===1)return{l:'אתמול',c:'a'};
+  const diff=bizDays(d); if(diff===null) return null;
+  if(diff===0)return{l:'היום',c:'g'}; if(diff===1)return{l:'יום אחד',c:'a'};
   if(diff<=3)return{l:diff+' ימים',c:'a'}; return{l:diff+' ימים',c:'r'};
 }
 
@@ -260,7 +270,7 @@ async function loadEmails(){
     $('emBody').innerHTML=rows.map(r=>{
       const n=r.open_count||0; const c=n===0?'g':n>10?'r':n>5?'a':'g';
       let ag='',agc='g';
-      if(r.oldest_date&&n>0){ const diff=Math.floor((now-new Date(r.oldest_date))/864e5); ag=ddmm(r.oldest_date); agc=diff<=2?'g':'r'; }
+      if(r.oldest_date&&n>0){ const diff=bizDays(r.oldest_date); ag=ddmm(r.oldest_date); agc=diff<=2?'g':'r'; }
       return `<div class="li ${c}"><div class="li-n">${esc(r.org_name)}</div>
         <div class="li-v">${ag?`<small class="${agc}-t">${ag}</small>`:''}<b class="${c}-t">${n}</b></div></div>`;
     }).join('');
