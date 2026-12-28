@@ -255,8 +255,8 @@
 
   async function loadFF(){
     try{
-      const _now=new Date(); const today=new Date(_now.getTime()+3*60*60*1000).toISOString().slice(0,10);
-      const r=await fetch(F_URL+'/daily_stats?select=agent_name,total_sales,calls,date&order=total_sales.desc',{headers:H(F_KEY)});
+      const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(new Date());
+      const r=await fetch(F_URL+'/daily_stats?select=agent_name,total_sales,calls,date&date=eq.'+today+'&order=total_sales.desc',{headers:H(F_KEY)});
       const allD=await r.json();
       // סנן בצד הלקוח לתאריך היום בלבד — הגנה כפולה
       const d=Array.isArray(allD)?allD.filter(x=>x.date===today):[];

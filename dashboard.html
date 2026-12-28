@@ -328,7 +328,7 @@
       spinning('fRefBtn',true);
       const body=document.getElementById('freefitBody');
       try{
-        const _now=new Date(); const today=new Date(_now.getTime()+3*60*60*1000).toISOString().slice(0,10);
+        const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(new Date());
         const res=await fetch(F_URL+'/daily_stats?select=*&date=eq.'+today+'&order=total_sales.desc',{headers:hdr(F_KEY)});
         const data=await res.json();
         if(!Array.isArray(data)||data.length===0){
