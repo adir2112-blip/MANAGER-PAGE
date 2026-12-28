@@ -74,7 +74,7 @@
 
   /* tiles grid (yirutim / emails) */
   .row2{display:flex;gap:calc(var(--u)*.4);align-items:stretch}
-  .row2 .card{flex:1}
+  .row2 .card{flex:1 1 0;min-width:0}
   .list{display:flex;flex-direction:column;gap:calc(var(--u)*.22)}
   .li{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*.3);padding:calc(var(--u)*.16) calc(var(--u)*.3);border-radius:calc(var(--u)*.35);background:#F5F8FC;border-right:calc(var(--u)*.14) solid var(--dim)}
   .li.r{border-right-color:var(--red)} .li.a{border-right-color:var(--amber)} .li.g{border-right-color:var(--green)}
@@ -99,7 +99,7 @@
 
   /* manager calls + checklist */
   .row3{display:flex;gap:calc(var(--u)*.4);align-items:stretch}
-  .row3 .card{flex:1}
+  .row3 .card{flex:1 1 0;min-width:0}
   .big2{display:flex;gap:calc(var(--u)*.4)}
   .bt{flex:1;border-radius:calc(var(--u)*.45);padding:calc(var(--u)*.3);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
   .bt b{font-size:calc(var(--u)*1.9*var(--fm));font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
@@ -375,7 +375,8 @@ function autoFit(){
     fit=Math.max(.45,Math.min(1.35,fit*ratio)); root.style.setProperty('--fit',fit.toFixed(3));
   }
   // final safety: never overflow
-  let guard=0; while(document.querySelector('.root').scrollHeight>window.innerHeight+1 && guard++<20){ fit*=.97; root.style.setProperty('--fit',fit.toFixed(3)); }
+  const over=()=>{const r=document.querySelector('.root');return r.scrollHeight>window.innerHeight+1||r.scrollWidth>r.clientWidth+1||document.documentElement.scrollWidth>window.innerWidth+1;};
+  let guard=0; while(over() && guard++<30){ fit*=.97; root.style.setProperty('--fit',fit.toFixed(3)); }
   _fitBusy=false;
 }
 window.addEventListener('resize',()=>{clearTimeout(window._ft);window._ft=setTimeout(autoFit,150);});
