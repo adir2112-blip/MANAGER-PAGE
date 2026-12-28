@@ -374,8 +374,10 @@ async function loadClOverdue(){
 }
 
 // ---- font size controls (saved per computer) ----
+// v2 layout: start everyone from 1 once (old values were set before auto-fit existed)
+if(!localStorage.getItem('tv_fz_v2')){localStorage.removeItem('tv_fm');localStorage.removeItem('tv_fs');localStorage.setItem('tv_fz_v2','1');}
 function fzApply(){['fm','fs'].forEach(k=>document.documentElement.style.setProperty('--'+k,localStorage.getItem('tv_'+k)||'1'));}
-function fz(k,dir){setTimeout(autoFit,50);const v=Math.max(.6,Math.min(2,+((+(localStorage.getItem('tv_'+k)||1))+dir*.1).toFixed(2)));localStorage.setItem('tv_'+k,v);fzApply();}
+function fz(k,dir){setTimeout(autoFit,50);const v=Math.max(.7,Math.min(1.5,+((+(localStorage.getItem('tv_'+k)||1))+dir*.1).toFixed(2)));localStorage.setItem('tv_'+k,v);fzApply();}
 fzApply();
 
 // ---- auto fit: shrink/grow everything so all data fits this screen ----
