@@ -92,7 +92,7 @@
   .g-track{position:relative;height:calc(var(--u)*.36);background:#1A2540;border-radius:999px;overflow:visible;margin-top:calc(var(--u)*.1)}
   .g-fill{height:100%;border-radius:999px;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
   .g-mark{position:absolute;top:calc(var(--u)*-.12);bottom:calc(var(--u)*-.12);width:2px;background:rgba(255,255,255,.55)}
-  .g-sum{display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--line);padding-top:calc(var(--u)*.2);font-size:calc(var(--u)*.6);color:var(--mute);font-weight:700}
+  .g-sum{margin:calc(var(--u)*-.05) 0 calc(var(--u)*.35);display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--line);padding-top:calc(var(--u)*.2);font-size:calc(var(--u)*.6);color:var(--mute);font-weight:700}
 
   /* manager calls + checklist */
   .row3{display:flex;gap:calc(var(--u)*.55);flex:1.15;min-height:0}
@@ -278,17 +278,18 @@ async function loadTaqan(){
     const order=['מובמנט','מאוחדת','פריפיט שירות','פריפיט מכירות'];
     const col=v=>v>=1?'var(--green)':v>=.8?'var(--amber)':'var(--red)';
     let html='';
+    const mH=g['מובמנט']?.hours||0, meH=g['מאוחדת']?.hours||0; const tot=(mH/9)+(meH/8);
+    const tc=tot>=1.8?'var(--green)':tot>=1.4?'var(--amber)':'var(--red)';
+    const sumRow=`<div class="g-sum"><span>סה״כ מובמנט + מאוחדת</span><b style="font-size:calc(var(--u)*.9);color:${tc}">${tot.toFixed(2)}</b></div>`;
     order.forEach(act=>{
       const ag=g[act];
-      if(!ag){ html+=`<div class="gauge"><div class="g-top"><span class="g-n">${act}</span><span class="g-by">טרם נשלח</span></div><div class="g-track"><div class="g-mark" style="right:${100/1.3}%"></div></div></div>`; return; }
+      const after=act==='מאוחדת'?sumRow:'';
+      if(!ag){ html+=`<div class="gauge"><div class="g-top"><span class="g-n">${act}</span><span class="g-by">טרם נשלח</span></div><div class="g-track"><div class="g-mark" style="right:${100/1.3}%"></div></div></div>`+after; return; }
       const v=ag.hours/(DIVS[act]||9); const w=Math.min(100,v/1.3*100);
       const t=ag.at?new Date(ag.at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):'';
       html+=`<div class="gauge"><div class="g-top"><span class="g-n">${act}<span class="g-by">${esc(ag.by||'')} ${t}</span></span><span class="g-v" style="color:${col(v)}">${v.toFixed(2)}</span></div>
-        <div class="g-track"><div class="g-fill" style="width:${w}%;background:${col(v)}"></div><div class="g-mark" style="right:${100/1.3}%"></div></div></div>`;
+        <div class="g-track"><div class="g-fill" style="width:${w}%;background:${col(v)}"></div><div class="g-mark" style="right:${100/1.3}%"></div></div></div>`+after;
     });
-    const mH=g['מובמנט']?.hours||0, meH=g['מאוחדת']?.hours||0; const tot=(mH/9)+(meH/8);
-    const tc=tot>=1.8?'var(--green)':tot>=1.4?'var(--amber)':'var(--red)';
-    html+=`<div class="g-sum"><span>סה״כ מובמנט + מאוחדת</span><b style="font-size:calc(var(--u)*.9);color:${tc}">${tot.toFixed(2)}</b></div>`;
     $('tqBody').innerHTML=html;
   }catch(e){ $('tqBody').innerHTML='<div class="empty">שגיאה</div>'; }
 }
