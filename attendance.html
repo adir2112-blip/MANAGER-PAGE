@@ -378,7 +378,13 @@
         </tr></thead>
         <tbody id="fcBody"></tbody>
         <tfoot><tr style="border-top:2px solid #1A1A1A;font-weight:800">
-          <td style="padding:10px 8px" colspan="2">סה"כ</td><td style="padding:10px 8px;font-size:20px" id="fcCallsTotal">—</td><td colspan="2"></td><td style="padding:10px 8px;font-size:20px" id="fcTotal">—</td><td style="padding:10px 8px;font-size:20px;color:#1B7F3B" id="fcAgentsTotal">—</td>
+          <td style="padding:10px 8px" colspan="2">סה"כ קווים</td><td style="padding:10px 8px;font-size:20px" id="fcCallsTotal">—</td><td colspan="2"></td><td style="padding:10px 8px;font-size:20px" id="fcTotal">—</td><td style="padding:10px 8px;font-size:20px;color:#1B7F3B" id="fcAgentsTotal">—</td>
+        </tr>
+        <tr style="border-top:1px solid #F0ECE4">
+          <td style="padding:10px 8px;font-weight:700" colspan="2">💬 נציגי דיגיטל</td><td style="padding:10px 8px;color:#666" colspan="4">ממוצע קבוע</td><td style="padding:10px 8px;font-weight:800;font-size:16px;color:#1B7F3B" id="fcDigital">—</td>
+        </tr>
+        <tr style="border-top:2px solid #1A1A1A;font-weight:800;background:#F3FAF5">
+          <td style="padding:12px 8px" colspan="6">סה"כ תקנים נדרשים (קווים + דיגיטל)</td><td style="padding:12px 8px;font-size:22px;color:#1B7F3B" id="fcGrandTotal">—</td>
         </tr></tfoot>
       </table></div>
       <div style="margin-top:1rem;background:#FFF8E6;border:1.5px solid #F2D58A;border-radius:10px;padding:.7rem .9rem;font-size:13px;color:#6B5310">
@@ -1294,6 +1300,7 @@ document.addEventListener('keydown',e=>{
 // ===== צפי תקינה יומי =====
 const FC_PER_AGENT=7; // כלל אצבע: נציג עונה ל-7 שיחות בשעה
 const FC_BREAK=0.5; // חצי שעה הפסקה לנציג ביום
+const FC_DIGITAL=3; // נציגי דיגיטל - ממוצע קבוע
 const FC_ANSWER=0.8; // יעד מענה: 80% מהשיחות בכל הפעילויות
 const FC_LINES=[
   {k:'clalit',name:'כללית אקטיב',label:'08:00–18:00',hours:10},
@@ -1335,6 +1342,8 @@ function fcCalc(){
   });
   document.getElementById('fcTotal').textContent=any?total.toLocaleString('he-IL'):'—';
   document.getElementById('fcAgentsTotal').textContent=any?fcNum(agents):'—';
+  document.getElementById('fcDigital').textContent=fcNum(FC_DIGITAL);
+  document.getElementById('fcGrandTotal').textContent=fcNum(agents+FC_DIGITAL);
   document.getElementById('fcCallsTotal').textContent=any?calls.toLocaleString('he-IL'):'—';
   localStorage.setItem(fcKey(),JSON.stringify(st));
 }
