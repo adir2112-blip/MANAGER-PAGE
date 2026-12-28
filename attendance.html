@@ -371,7 +371,7 @@
   <div class="tab-content main" id="content-forecast">
     <div style="background:#fff;border:1.5px solid #E8E4DC;border-radius:14px;padding:1.2rem;max-width:820px">
       <div style="font-size:18px;font-weight:800;margin-bottom:.3rem">📈 צפי תקינה יומי</div>
-      <div style="font-size:13px;color:#888;margin-bottom:1rem">מזינים כמה שיחות נכנסו ועל כמה זמן — המערכת מחשבת שיחות לשעה ומכפילה בשעות שהקו פתוח. תקנים: נציג עונה ל-7 שיחות בשעה, בניכוי חצי שעה הפסקה ביום (מעוגל למעלה).</div>
+      <div style="font-size:13px;color:#888;margin-bottom:1rem">מזינים כמה שיחות נכנסו ועל כמה זמן — המערכת מחשבת שיחות לשעה ומכפילה בשעות שהקו פתוח. תקנים: נציג עונה ל-7 שיחות בשעה, בניכוי חצי שעה הפסקה ביום, לפי 80% מענה.</div>
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">
         <thead><tr style="text-align:right;color:#888;font-size:12px">
           <th style="padding:8px">פעילות</th><th style="padding:8px">שעות הקו</th><th style="padding:8px">כמות שיחות</th><th style="padding:8px">על כמה זמן</th><th style="padding:8px">לשעה</th><th style="padding:8px">צפי יומי</th><th style="padding:8px">תקנים נדרשים</th>
@@ -381,6 +381,9 @@
           <td style="padding:10px 8px" colspan="2">סה"כ</td><td style="padding:10px 8px;font-size:20px" id="fcCallsTotal">—</td><td colspan="2"></td><td style="padding:10px 8px;font-size:20px" id="fcTotal">—</td><td style="padding:10px 8px;font-size:20px;color:#1B7F3B" id="fcAgentsTotal">—</td>
         </tr></tfoot>
       </table></div>
+      <div style="margin-top:1rem;background:#FFF8E6;border:1.5px solid #F2D58A;border-radius:10px;padding:.7rem .9rem;font-size:13px;color:#6B5310">
+        <b>הערה:</b> התקינה מחושבת לפי <b>80% מענה</b> בכלל הפעילויות — כמות התקנים מכסה 80% מהשיחות הצפויות (נציג עונה ל-7 שיחות בשעה, בניכוי חצי שעה הפסקה ביום).
+      </div>
       <div style="margin-top:.8rem"><button class="btn" onclick="fcReset()" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:6px 14px;cursor:pointer;font-family:'Heebo',sans-serif">נקה הכל</button></div>
     </div>
   </div>
@@ -1291,6 +1294,7 @@ document.addEventListener('keydown',e=>{
 // ===== צפי תקינה יומי =====
 const FC_PER_AGENT=7; // כלל אצבע: נציג עונה ל-7 שיחות בשעה
 const FC_BREAK=0.5; // חצי שעה הפסקה לנציג ביום
+const FC_ANSWER=0.8; // יעד מענה: 80% מהשיחות בכל הפעילויות
 const FC_LINES=[
   {k:'clalit',name:'כללית אקטיב',label:'08:00–18:00',hours:10},
   {k:'meuhedet',name:'מאוחדת WOW',label:'09:00–16:30',hours:7.5},
@@ -1326,14 +1330,15 @@ function fcCalc(){
     const perH=c/h, f=Math.round(perH*l.hours); any=true; total+=f; calls+=c;
     rEl.textContent=(Math.round(perH*10)/10).toLocaleString('he-IL');
     fEl.textContent=f.toLocaleString('he-IL');
-    const exact=f/(FC_PER_AGENT*(l.hours-FC_BREAK)), need=f>0?Math.ceil(exact-1e-9):0; agents+=need;
-    aEl.innerHTML=need+(f>0?` <span style="font-size:11px;color:#888;font-weight:400">(${(Math.round(exact*10)/10)})</span>`:'');
+    const exact=perH*l.hours*FC_ANSWER/(FC_PER_AGENT*(l.hours-FC_BREAK)); agents+=exact;
+    aEl.textContent=fcNum(exact);
   });
   document.getElementById('fcTotal').textContent=any?total.toLocaleString('he-IL'):'—';
-  document.getElementById('fcAgentsTotal').textContent=any?agents:'—';
+  document.getElementById('fcAgentsTotal').textContent=any?fcNum(agents):'—';
   document.getElementById('fcCallsTotal').textContent=any?calls.toLocaleString('he-IL'):'—';
   localStorage.setItem(fcKey(),JSON.stringify(st));
 }
+function fcNum(n){return n.toLocaleString('he-IL',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function fcReset(){localStorage.removeItem(fcKey());renderForecast();}
 function switchTab(tab){
   document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
