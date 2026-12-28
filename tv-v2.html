@@ -316,11 +316,12 @@ async function loadManagerCalls(){
     ]);
     const n=over&&over.ok?over.open_breached_count:null;
     const open=all&&all.ok?all.open_breached_count:null;
+    const openOld=all&&all.oldest_breach_date?new Date(all.oldest_breach_date).toLocaleString('he-IL',{timeZone:'Asia/Jerusalem',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):null;
     const old=over&&over.oldest_breach_date?ddmm(String(over.oldest_breach_date).slice(0,10)):null;
     $('mcBody').innerHTML=`<div class="big2">
       <div class="bt ${n?'r':'g'}" style="flex:1.4"><b>${n??'—'}</b><span>לא טופלו מעל 2 ימי עסקים</span>
         <small style="font-size:calc(var(--u)*.62);font-weight:800;color:${n?'var(--red)':'var(--dim)'}">${old?'הישנה ביותר: '+old:(n===0?'✓ אין חריגות':'')}</small></div>
-      <div class="bt ${open?'a':'g'}"><b>${open??'—'}</b><span>ממתינות לטיפול</span><small>סה״כ פתוחות</small></div></div>`;
+      <div class="bt ${open?'a':'g'}"><b>${open??'—'}</b><span>ממתינות לטיפול</span><small style="font-size:calc(var(--u)*.62);font-weight:800;color:var(--mute)">${openOld?'הישנה ביותר: '+openOld:'סה״כ פתוחות'}</small></div></div>`;
   }catch(e){ $('mcBody').innerHTML='<div class="empty">שגיאה</div>'; }
 }
 
