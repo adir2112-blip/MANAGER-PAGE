@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>מרכז אדיר · TV</title>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet"/>
+<style>
+  :root{
+    --u:calc(100vw / 30);            /* scale unit: grows with screen width */
+    --bg:#070B14; --card:#0F1626; --card2:#141D31; --line:#1E2A44;
+    --txt:#E8EDF7; --mute:#7C89A6; --dim:#46526E;
+    --green:#22E58B; --amber:#FFB020; --red:#FF4D5E; --blue:#4DA3FF; --violet:#A07BFF;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;background:var(--bg);color:var(--txt);font-family:'Heebo',sans-serif;overflow:hidden}
+  body{background:
+    radial-gradient(circle at 100% 0%,rgba(77,163,255,.10),transparent 45%),
+    radial-gradient(circle at 0% 100%,rgba(160,123,255,.08),transparent 45%),var(--bg)}
+  .root{display:flex;flex-direction:column;height:100vh;padding:calc(var(--u)*.6);gap:calc(var(--u)*.55)}
+
+  /* header */
+  .hdr{display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+  .brand{display:flex;align-items:center;gap:calc(var(--u)*.5);font-weight:900;font-size:calc(var(--u)*1.05);letter-spacing:.3px}
+  .live{width:calc(var(--u)*.55);height:calc(var(--u)*.55);border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(34,229,139,.6);animation:pulse 2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,229,139,.55)}70%{box-shadow:0 0 0 calc(var(--u)*.6) rgba(34,229,139,0)}100%{box-shadow:0 0 0 0 rgba(34,229,139,0)}}
+  .clock{text-align:left;direction:ltr}
+  .clock b{font-size:calc(var(--u)*1.6);font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+  .clock small{display:block;font-size:calc(var(--u)*.6);color:var(--mute);direction:rtl;text-align:left}
+  .ring{position:relative;width:calc(var(--u)*1.3);height:calc(var(--u)*1.3)}
+  .ring svg{transform:rotate(-90deg)}
+  .hdr-left{display:flex;align-items:center;gap:calc(var(--u)*.6)}
+
+  /* cards */
+  .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:calc(var(--u)*.7);
+        padding:calc(var(--u)*.55) calc(var(--u)*.7);display:flex;flex-direction:column;min-height:0;overflow:hidden;position:relative}
+  .card-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:calc(var(--u)*.35);flex-shrink:0}
+  .card-t{font-size:calc(var(--u)*.68);font-weight:800;color:var(--mute);letter-spacing:.5px;display:flex;align-items:center;gap:calc(var(--u)*.3)}
+  .card-t i{font-style:normal;font-size:calc(var(--u)*.8)}
+  .pill{font-size:calc(var(--u)*.62);font-weight:800;padding:calc(var(--u)*.12) calc(var(--u)*.45);border-radius:999px;background:var(--line);color:var(--txt);white-space:nowrap}
+  .pill.r{background:rgba(255,77,94,.15);color:var(--red)} .pill.a{background:rgba(255,176,32,.15);color:var(--amber)} .pill.g{background:rgba(34,229,139,.13);color:var(--green)}
+  .body{flex:1;min-height:0;overflow:hidden}
+  .empty{color:var(--dim);font-size:calc(var(--u)*.7);text-align:center;padding:calc(var(--u)*.4) 0}
+  .ok-big{color:var(--green);font-weight:800;font-size:calc(var(--u)*.85);text-align:center;padding:calc(var(--u)*.3) 0}
+
+  /* sales hero */
+  #salesCard{flex:2.4;border-color:rgba(34,229,139,.25)}
+  #salesCard::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 85% 0%,rgba(34,229,139,.13),transparent 55%);pointer-events:none}
+  .hero{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:calc(var(--u)*.45)}
+  .hero-num{font-size:calc(var(--u)*4.2);font-weight:900;line-height:.85;color:var(--green);font-variant-numeric:tabular-nums;letter-spacing:-3px;text-shadow:0 0 calc(var(--u)*1.2) rgba(34,229,139,.35)}
+  .hero-lbl{font-size:calc(var(--u)*.7);color:var(--mute);font-weight:700;margin-top:calc(var(--u)*.2)}
+  .kpis{display:flex;gap:calc(var(--u)*.8);text-align:center}
+  .kpi b{display:block;font-size:calc(var(--u)*1.35);font-weight:900;font-variant-numeric:tabular-nums}
+  .kpi span{font-size:calc(var(--u)*.55);color:var(--mute);font-weight:700}
+  .lb{display:flex;flex-direction:column;gap:calc(var(--u)*.28)}
+  .lb-row{display:grid;grid-template-columns:calc(var(--u)*1.3) 1fr auto;align-items:center;gap:calc(var(--u)*.4)}
+  .medal{font-size:calc(var(--u)*.95);text-align:center;font-weight:900;color:var(--dim)}
+  .lb-mid{min-width:0}
+  .lb-name{font-size:calc(var(--u)*.78);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lb-sub{font-size:calc(var(--u)*.52);color:var(--mute)}
+  .bar{height:calc(var(--u)*.32);background:#1A2540;border-radius:999px;overflow:hidden;margin-top:calc(var(--u)*.12)}
+  .bar>div{height:100%;border-radius:999px;background:linear-gradient(90deg,#14B86C,var(--green));transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+  .lb-num{font-size:calc(var(--u)*1.25);font-weight:900;font-variant-numeric:tabular-nums;min-width:calc(var(--u)*1.4);text-align:center}
+  .lb-row.zero .lb-name,.lb-row.zero .lb-num{color:var(--dim)}
+  .lb-row.top .lb-num{color:var(--green)}
+  .toast{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(7,11,20,.82);
+         opacity:0;pointer-events:none;transition:opacity .4s;z-index:5}
+  .toast.show{opacity:1}
+  .toast b{font-size:calc(var(--u)*2.2);font-weight:900;color:var(--green);animation:pop .6s ease}
+  .toast span{font-size:calc(var(--u)*.9);font-weight:800;margin-top:calc(var(--u)*.3)}
+  @keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+
+  /* tiles grid (yirutim / emails) */
+  .row2{display:flex;gap:calc(var(--u)*.55);flex:1.35;min-height:0}
+  .row2 .card{flex:1}
+  .list{display:flex;flex-direction:column;gap:calc(var(--u)*.22)}
+  .li{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*.3);padding:calc(var(--u)*.16) calc(var(--u)*.3);border-radius:calc(var(--u)*.35);background:rgba(255,255,255,.025);border-right:calc(var(--u)*.14) solid var(--dim)}
+  .li.r{border-right-color:var(--red)} .li.a{border-right-color:var(--amber)} .li.g{border-right-color:var(--green)}
+  .li-n{font-size:calc(var(--u)*.6);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .li-v{display:flex;align-items:center;gap:calc(var(--u)*.25);flex-shrink:0}
+  .li-v b{font-size:calc(var(--u)*.95);font-weight:900;font-variant-numeric:tabular-nums}
+  .li-v small{font-size:calc(var(--u)*.45);color:var(--mute);font-weight:700}
+  .r-t{color:var(--red)} .a-t{color:var(--amber)} .g-t{color:var(--green)}
+
+  /* taqan gauges */
+  #tqCard{flex:1.45}
+  .gauge{margin-bottom:calc(var(--u)*.28)}
+  .g-top{display:flex;justify-content:space-between;align-items:baseline}
+  .g-n{font-size:calc(var(--u)*.66);font-weight:800}
+  .g-by{font-size:calc(var(--u)*.45);color:var(--mute);margin-inline-start:calc(var(--u)*.25);font-weight:500}
+  .g-v{font-size:calc(var(--u)*.9);font-weight:900;font-variant-numeric:tabular-nums}
+  .g-track{position:relative;height:calc(var(--u)*.36);background:#1A2540;border-radius:999px;overflow:visible;margin-top:calc(var(--u)*.1)}
+  .g-fill{height:100%;border-radius:999px;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+  .g-mark{position:absolute;top:calc(var(--u)*-.12);bottom:calc(var(--u)*-.12);width:2px;background:rgba(255,255,255,.55)}
+  .g-sum{display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--line);padding-top:calc(var(--u)*.2);font-size:calc(var(--u)*.6);color:var(--mute);font-weight:700}
+
+  /* manager calls + checklist */
+  .row3{display:flex;gap:calc(var(--u)*.55);flex:1.15;min-height:0}
+  .row3 .card{flex:1}
+  .big2{display:flex;gap:calc(var(--u)*.4);height:100%}
+  .bt{flex:1;border-radius:calc(var(--u)*.45);padding:calc(var(--u)*.3);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  .bt b{font-size:calc(var(--u)*1.9);font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+  .bt span{font-size:calc(var(--u)*.5);font-weight:700;color:var(--mute);margin-top:calc(var(--u)*.15)}
+  .bt small{font-size:calc(var(--u)*.45);color:var(--dim)}
+  .bt.r{background:rgba(255,77,94,.10)} .bt.r b{color:var(--red)}
+  .bt.a{background:rgba(255,176,32,.10)} .bt.a b{color:var(--amber)}
+  .bt.g{background:rgba(34,229,139,.08)} .bt.g b{color:var(--green)}
+  #clCard.alert{border-color:rgba(255,77,94,.55);animation:glow 1.8s infinite}
+  @keyframes glow{50%{box-shadow:0 0 calc(var(--u)*.8) rgba(255,77,94,.35)}}
+</style>
+</head>
+<body>
+<div class="root">
+  <div class="hdr">
+    <div class="brand"><div class="live"></div>מרכז אדיר</div>
+    <div class="hdr-left">
+      <div class="clock"><b id="hClock">--:--</b><small id="hDate"></small></div>
+      <div class="ring" title="רענון">
+        <svg viewBox="0 0 36 36" width="100%" height="100%"><circle cx="18" cy="18" r="15" fill="none" stroke="#1E2A44" stroke-width="4"/>
+        <circle id="ringC" cx="18" cy="18" r="15" fill="none" stroke="#4DA3FF" stroke-width="4" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="0"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- SALES -->
+  <div class="card" id="salesCard">
+    <div class="card-h"><div class="card-t"><i>🏆</i>FREEFIT · מכירות היום</div><div class="pill g" id="ffUpd">חי</div></div>
+    <div class="hero">
+      <div><div class="hero-num" id="tSales">—</div><div class="hero-lbl">מכירות היום</div></div>
+      <div class="kpis">
+        <div class="kpi"><b id="tCalls">—</b><span>שיחות</span></div>
+        <div class="kpi"><b id="tConv" style="color:var(--blue)">—</b><span>המרה</span></div>
+        <div class="kpi"><b id="tAct" style="color:var(--violet)">—</b><span>פעילים</span></div>
+      </div>
+    </div>
+    <div class="body"><div class="lb" id="ffBody"><div class="empty">טוען...</div></div></div>
+    <div class="toast" id="toast"><b>🎉</b><span id="toastTxt">מכירה חדשה!</span></div>
+  </div>
+
+  <div class="row2">
+    <div class="card"><div class="card-h"><div class="card-t"><i>🛡️</i>יירוטים</div><div class="pill" id="tWait">—</div></div>
+      <div class="body"><div class="list" id="yrBody"><div class="empty">טוען...</div></div></div></div>
+    <div class="card"><div class="card-h"><div class="card-t"><i>✉️</i>טיקטים</div><div class="pill" id="tEmailOpen">—</div></div>
+      <div class="body"><div class="list" id="emBody"><div class="empty">טוען...</div></div></div></div>
+  </div>
+
+  <div class="card" id="tqCard"><div class="card-h"><div class="card-t"><i>⏱️</i>תקינה יומית</div><div class="pill">יעד 1.00</div></div>
+    <div class="body" id="tqBody"><div class="empty">טוען...</div></div></div>
+
+  <div class="row3">
+    <div class="card"><div class="card-h"><div class="card-t"><i>📞</i>שיחות מנהל</div></div>
+      <div class="body" id="mcBody"><div class="empty">טוען...</div></div></div>
+    <div class="card" id="clCard"><div class="card-h"><div class="card-t"><i>✅</i>צ'ק ליסט</div><div class="pill" id="tvClTime"></div></div>
+      <div class="body"><div class="list" id="clOverdueBody"><div class="empty">טוען...</div></div></div></div>
+  </div>
+</div>
+
+<script>
+const Y_URL='https://owvnhfahyfxabzwcncbw.supabase.co/rest/v1';
+const Y_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93dm5oZmFoeWZ4YWJ6d2NuY2J3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMDI1MTMsImV4cCI6MjA5NzU3ODUxM30.ZSmxu6KTLEE_E_3As7t7_nA8VXO6pQ_QGeDwyLFfCOc';
+const T_URL='https://mxgqhzjhiepjchhofclc.supabase.co/rest/v1';
+const T_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Z3FoempoaWVwamNoaG9mY2xjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMDQwNzYsImV4cCI6MjA5NzU4MDA3Nn0._1PRPhD6H0F7Cgm4VBp1Q0dn0DLpgnPre1KSusoZWhg';
+const F_URL='https://cyabqvtdfskxhxxtlrge.supabase.co/rest/v1';
+const F_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN5YWJxdnRkZnNreGh4eHRscmdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzNzg5NzcsImV4cCI6MjExMzk1NDk3N30.70HVh8AhBYEvagEy9YdT2XqOvE84edWtFtldiboLAbA';
+const H=k=>({'apikey':k,'Authorization':'Bearer '+k});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const $=id=>document.getElementById(id);
+
+// ---- Israel time (DST-aware) ----
+function il(){
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',weekday:'short',hour12:false})
+    .formatToParts(new Date()).map(x=>[x.type,x.value]));
+  const dow={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6}[p.weekday];
+  const h=+p.hour%24, m=+p.minute;
+  return {date:`${p.year}-${p.month}-${p.day}`,h,m,min:h*60+m,dow,d:+p.day,mo:+p.month};
+}
+function updateClock(){
+  const t=il(); const days=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+  const months=['ינו','פבר','מרץ','אפר','מאי','יוני','יולי','אוג','ספט','אוק','נוב','דצמ'];
+  $('hClock').textContent=String(t.h).padStart(2,'0')+':'+String(t.m).padStart(2,'0');
+  $('hDate').textContent='יום '+days[t.dow]+' · '+t.d+' '+months[t.mo-1];
+}
+function countUp(el,to){
+  const from=parseInt(el.textContent)||0; if(isNaN(to)){el.textContent='—';return;}
+  if(from===to){el.textContent=to;return;}
+  const t0=performance.now(),dur=900;
+  const step=now=>{const k=Math.min(1,(now-t0)/dur);el.textContent=Math.round(from+(to-from)*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(step);};
+  requestAnimationFrame(step);
+}
+function ddmm(d){return d?new Date(d+'T12:00:00').toLocaleDateString('he-IL',{day:'2-digit',month:'2-digit'}):'—';}
+function daysAgo(d){
+  if(!d)return null; const diff=Math.floor((Date.now()-new Date(d))/864e5);
+  if(diff===0)return{l:'היום',c:'g'}; if(diff===1)return{l:'אתמול',c:'a'};
+  if(diff<=3)return{l:diff+' ימים',c:'a'}; return{l:diff+' ימים',c:'r'};
+}
+
+// ---- FREEFIT ----
+let lastSales=null;
+async function loadFF(){
+  try{
+    const today=il().date;
+    const r=await fetch(F_URL+'/daily_stats?select=agent_name,total_sales,calls,date&date=eq.'+today+'&order=total_sales.desc',{headers:H(F_KEY)});
+    const all=await r.json();
+    const d=Array.isArray(all)?all.filter(x=>x.date===today):[];
+    const tS=d.reduce((s,x)=>s+(x.total_sales||0),0), tC=d.reduce((s,x)=>s+(x.calls||0),0);
+    countUp($('tSales'),tS); countUp($('tCalls'),tC);
+    $('tConv').textContent=tC?((tS/tC)*100).toFixed(1)+'%':'—';
+    $('tAct').textContent=d.filter(x=>(x.calls||0)>0).length;
+    const t=il(); $('ffUpd').textContent='עודכן '+String(t.h).padStart(2,'0')+':'+String(t.m).padStart(2,'0');
+    if(lastSales!==null && tS>lastSales){
+      const top=d[0]; $('toastTxt').textContent=(tS-lastSales>1?`+${tS-lastSales} מכירות!`:'מכירה חדשה!')+(top?` · מובילה: ${top.agent_name}`:'');
+      $('toast').classList.add('show'); setTimeout(()=>$('toast').classList.remove('show'),4500);
+    }
+    lastSales=tS;
+    if(!d.length){ $('ffBody').innerHTML='<div class="empty">⏳ אין נתוני מכירות להיום עדיין</div>'; return; }
+    const max=Math.max(1,...d.map(x=>x.total_sales||0));
+    const medals=['🥇','🥈','🥉'];
+    $('ffBody').innerHTML=d.map((x,i)=>{
+      const s=x.total_sales||0,c=x.calls||0, conv=c?((s/c)*100).toFixed(0)+'% המרה':'';
+      return `<div class="lb-row ${s===0?'zero':''} ${i===0&&s>0?'top':''}">
+        <div class="medal">${s>0&&i<3?medals[i]:(i+1)}</div>
+        <div class="lb-mid"><div class="lb-name">${esc(x.agent_name||'—')}</div>
+          <div class="lb-sub">${c} שיחות${conv?' · '+conv:''}</div>
+          <div class="bar"><div style="width:${(s/max*100).toFixed(0)}%"></div></div></div>
+        <div class="lb-num">${s}</div></div>`;
+    }).join('');
+  }catch(e){ $('ffBody').innerHTML='<div class="empty">שגיאה בטעינה</div>'; }
+}
+
+// ---- YIRUTIM ----
+async function loadYR(){
+  try{
+    const r=await fetch(Y_URL+'/rpc/yirutim_pending_summary',{method:'POST',headers:{...H(Y_KEY),'Content-Type':'application/json'},body:'{}'});
+    const sm=await r.json();
+    const d=(Array.isArray(sm)?sm:[]).filter(x=>Number(x.waiting)>0).sort((a,b)=>Number(b.waiting)-Number(a.waiting));
+    const tot=d.reduce((s,x)=>s+Number(x.waiting),0);
+    $('tWait').textContent=tot+' ממתינים'; $('tWait').className='pill '+(tot?'a':'g');
+    if(!d.length){ $('yrBody').innerHTML='<div class="ok-big">✓ הכל טופל</div>'; return; }
+    $('yrBody').innerHTML=d.map(x=>{
+      const age=daysAgo(x.oldest_waiting); const c=age&&age.c==='r'?'r':'a';
+      return `<div class="li ${c}"><div class="li-n">${esc(x.activity||'—')}</div>
+        <div class="li-v">${age?`<small class="${age.c}-t">${age.l}</small>`:''}<b class="${c}-t">${Number(x.waiting)}</b></div></div>`;
+    }).join('');
+  }catch(e){ $('yrBody').innerHTML='<div class="empty">שגיאה</div>'; }
+}
+
+// ---- EMAILS ----
+async function loadEmails(){
+  try{
+    const res=await fetch('https://mxgqhzjhiepjchhofclc.supabase.co/functions/v1/emails-proxy',{headers:{'Authorization':'Bearer '+T_KEY}});
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const data=await res.json();
+    const ALLOWED=['לאומית FIT','עובדים בריא','מעוף לעמית','כללית אקטיב'];
+    const rows=(Array.isArray(data)?data:[]).filter(r=>r.org_name&&ALLOWED.some(n=>r.org_name.includes(n))).sort((a,b)=>(b.open_count||0)-(a.open_count||0));
+    const tot=rows.reduce((s,r)=>s+(r.open_count||0),0);
+    $('tEmailOpen').textContent=tot+' פתוחים'; $('tEmailOpen').className='pill '+(tot>20?'r':tot>0?'a':'g');
+    if(!rows.length){ $('emBody').innerHTML='<div class="empty">אין נתונים</div>'; return; }
+    const now=new Date();
+    $('emBody').innerHTML=rows.map(r=>{
+      const n=r.open_count||0; const c=n===0?'g':n>10?'r':n>5?'a':'g';
+      let ag='',agc='g';
+      if(r.oldest_date&&n>0){ const diff=Math.floor((now-new Date(r.oldest_date))/864e5); ag=ddmm(r.oldest_date); agc=diff<=2?'g':'r'; }
+      return `<div class="li ${c}"><div class="li-n">${esc(r.org_name)}</div>
+        <div class="li-v">${ag?`<small class="${agc}-t">${ag}</small>`:''}<b class="${c}-t">${n}</b></div></div>`;
+    }).join('');
+  }catch(e){ $('emBody').innerHTML='<div class="empty">שגיאה</div>'; }
+}
+
+// ---- TAQAN ----
+async function loadTaqan(){
+  try{
+    const today=il().date;
+    const r=await fetch(T_URL+'/rpc/public_hours_by_activity',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H(T_KEY)),body:JSON.stringify({p_date:today})});
+    const d=await r.json(); const g={};
+    if(Array.isArray(d)) d.forEach(x=>{const a=x.activity||'—'; if(!g[a])g[a]={hours:0,by:null,at:null};
+      g[a].hours+=parseFloat(x.hours)||0; if(x.updated_at&&(!g[a].at||x.updated_at>g[a].at)){g[a].at=x.updated_at;g[a].by=x.updated_by;}});
+    const DIVS={מובמנט:9,מאוחדת:8,'פריפיט שירות':9,'פריפיט מכירות':9};
+    const order=['מובמנט','מאוחדת','פריפיט שירות','פריפיט מכירות'];
+    const col=v=>v>=1?'var(--green)':v>=.8?'var(--amber)':'var(--red)';
+    let html='';
+    order.forEach(act=>{
+      const ag=g[act];
+      if(!ag){ html+=`<div class="gauge"><div class="g-top"><span class="g-n">${act}</span><span class="g-by">טרם נשלח</span></div><div class="g-track"><div class="g-mark" style="right:${100/1.3}%"></div></div></div>`; return; }
+      const v=ag.hours/(DIVS[act]||9); const w=Math.min(100,v/1.3*100);
+      const t=ag.at?new Date(ag.at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):'';
+      html+=`<div class="gauge"><div class="g-top"><span class="g-n">${act}<span class="g-by">${esc(ag.by||'')} ${t}</span></span><span class="g-v" style="color:${col(v)}">${v.toFixed(2)}</span></div>
+        <div class="g-track"><div class="g-fill" style="width:${w}%;background:${col(v)}"></div><div class="g-mark" style="right:${100/1.3}%"></div></div></div>`;
+    });
+    const mH=g['מובמנט']?.hours||0, meH=g['מאוחדת']?.hours||0; const tot=(mH/9)+(meH/8);
+    const tc=tot>=1.8?'var(--green)':tot>=1.4?'var(--amber)':'var(--red)';
+    html+=`<div class="g-sum"><span>סה״כ מובמנט + מאוחדת</span><b style="font-size:calc(var(--u)*.9);color:${tc}">${tot.toFixed(2)}</b></div>`;
+    $('tqBody').innerHTML=html;
+  }catch(e){ $('tqBody').innerHTML='<div class="empty">שגיאה</div>'; }
+}
+
+// ---- MANAGER CALLS ----
+async function loadManagerCalls(){
+  try{
+    const t=il(); const today=t.h<6?new Date(Date.now()-864e5).toISOString().slice(0,10):t.date;
+    const [sla,d]=await Promise.all([
+      fetch('https://vlhqkwwgmkriwojffced.supabase.co/functions/v1/sla-status').then(r=>r.json()).catch(()=>null),
+      fetch(T_URL+'/rpc/public_manager_calls',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H(T_KEY)),body:JSON.stringify({p_date:today})}).then(r=>r.json()).catch(()=>null)
+    ]);
+    const br=sla&&sla.ok?(sla.open_breached_count??0):null;
+    const rec=Array.isArray(d)&&d.length?d[0]:null;
+    const tr=rec?(rec.in_treatment_overdue??0):null;
+    $('mcBody').innerHTML=`<div class="big2">
+      <div class="bt ${br?'r':'g'}"><b>${br??'—'}</b><span>בחריגת SLA</span><small>${sla&&sla.oldest_breach_date?'מ-'+ddmm(sla.oldest_breach_date):''}</small></div>
+      <div class="bt ${tr?'a':'g'}"><b>${tr??'—'}</b><span>בטיפול אחרי שיחה</span><small>${rec&&rec.treatment_oldest_date?'מ-'+ddmm(rec.treatment_oldest_date):(rec?'':'אין נתונים')}</small></div></div>`;
+  }catch(e){ $('mcBody').innerHTML='<div class="empty">שגיאה</div>'; }
+}
+
+// ---- CHECKLIST OVERDUE ----
+async function loadClOverdue(){
+  try{
+    const t=il(); const nowMin=t.min, dow=t.dow;
+    $('tvClTime').textContent=String(t.h).padStart(2,'0')+':'+String(t.m).padStart(2,'0');
+    const st=await fetch(T_URL+'/rpc/public_checklist_status',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H(T_KEY)),body:JSON.stringify({p_date:t.date})}).then(r=>r.json());
+    if(!Array.isArray(st)) throw new Error('status');
+    const names=[...new Set(st.map(x=>x.manager_name))];
+    const rows=[];
+    for(const name of names){
+      const items=st.filter(x=>x.manager_name===name);
+      const f=items.filter(i=>(i.day_of_week===null||i.day_of_week===dow)&&i.task_time&&dow!==5&&dow!==6);
+      const over=f.filter(i=>{ if(i.done) return false; const[h,m]=(i.task_time+':00').split(':'); return (+h)*60+(+m)<=nowMin; });
+      if(!over.length) continue;
+      const old=over.reduce((a,b)=>a.task_time<b.task_time?a:b); const[oh,om]=(old.task_time+':00').split(':');
+      rows.push({name,count:over.length,diff:nowMin-((+oh)*60+(+om))});
+    }
+    rows.sort((a,b)=>b.diff-a.diff);
+    $('clCard').classList.toggle('alert',rows.length>0);
+    if(!rows.length){ $('clOverdueBody').innerHTML='<div class="ok-big">✓ אין חריגות</div>'; return; }
+    $('clOverdueBody').innerHTML=rows.map(r=>{
+      const ds=r.diff>=60?`${Math.floor(r.diff/60)}ש׳${r.diff%60?' '+r.diff%60+'ד׳':''}`:r.diff+'ד׳';
+      return `<div class="li r"><div class="li-n">${esc(r.name)}</div><div class="li-v"><small class="r-t">${ds}</small><b class="r-t">${r.count}</b></div></div>`;
+    }).join('');
+  }catch(e){ $('clOverdueBody').innerHTML='<div class="empty">שגיאה</div>'; }
+}
+
+// ---- refresh loop ----
+function loadAll(){loadFF();loadYR();loadTaqan();loadManagerCalls();loadClOverdue();}
+let cd=60;
+setInterval(()=>{cd--; $('ringC').style.strokeDashoffset=(94.2*(1-cd/60)).toFixed(1); if(cd<=0){cd=60;loadAll();}},1000);
+setInterval(loadEmails,5*60*1000);
+updateClock(); setInterval(updateClock,15000);
+loadAll(); loadEmails();
+</script>
+</body>
+</html>
