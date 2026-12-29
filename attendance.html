@@ -1176,7 +1176,9 @@ function enterApp(){
   document.getElementById('app').style.display='block';
   document.getElementById('currentManagerName').textContent=currentManager.name;
   if(FULL_ADMIN.includes(currentManager.id)) document.getElementById('tab-admin').style.display='';
-  if(FULL_ADMIN.includes(currentManager.id)) document.getElementById('tab-forecast').style.display='';
+  // צפי תקינה: אדיר + בקי + מעיין (לפי id)
+const FORECAST_MANAGERS=[...FULL_ADMIN,'88772836-0633-4ef1-a049-82a48b10f16d','78f9b04f-7e3c-4110-8516-5a78119d05fa'];
+document.getElementById('tab-forecast').style.display=FORECAST_MANAGERS.includes(currentManager.id)?'':'none';
   if(TRAINING_MANAGERS.includes(currentManager.id)) document.getElementById('tab-trainings').style.display='';
   document.getElementById('tab-briefings').style.display='';
   document.getElementById('tab-checklist').style.display='';
