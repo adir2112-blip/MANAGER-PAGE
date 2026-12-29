@@ -390,7 +390,8 @@
       <div style="margin-top:1rem;background:#FFF8E6;border:1.5px solid #F2D58A;border-radius:10px;padding:.7rem .9rem;font-size:13px;color:#6B5310">
         <b>הערה:</b> התקינה מחושבת לפי <b>80% מענה</b> בכלל הפעילויות — כמות התקנים מכסה 80% מהשיחות הצפויות (נציג עונה ל-7 שיחות בשעה, בניכוי חצי שעה הפסקה ביום).
       </div>
-      <div style="margin-top:.8rem"><button class="btn" onclick="fcReset()" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:6px 14px;cursor:pointer;font-family:'Heebo',sans-serif">נקה הכל</button></div>
+      <div id="fcStatus" style="margin-top:.7rem;font-size:12px;color:#888"></div>
+      <div style="margin-top:.8rem"><button class="btn" onclick="if(confirm('לנקות את כל הנתונים של היום לכולם?'))fcReset()" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:6px 14px;cursor:pointer;font-family:'Heebo',sans-serif">נקה הכל</button></div>
     </div>
   </div>
 
@@ -1311,15 +1312,20 @@ const FC_LINES=[
   {k:'briut',name:'עובדים בריא',label:'09:00–17:30',hours:8.5},
   {k:'meof',name:'מעוף לעמית',label:'09:00–17:00',hours:8}
 ];
-function fcKey(){return 'fc_'+new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});}
+function fcDate(){return new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});}
+function fcKey(){return 'fc_'+fcDate();}
+// משותף לכולם: alert_settings, מפתח training:fc:<תאריך> (אדיר=full_admin, בקי/מעיין=training יכולים לכתוב)
+function fcRemoteKey(){return 'training:fc:'+fcDate();}
 function fcLoad(){try{return JSON.parse(localStorage.getItem(fcKey())||'{}')}catch(e){return {}}}
-function renderForecast(){
-  const st=fcLoad(), b=document.getElementById('fcBody'); if(!b) return;
+let fcDirty={}, fcSaveT=null, fcPollT=null, fcSaving=false;
+function fcHasValues(st){return FC_LINES.some(l=>st[l.k]&&st[l.k].c!==''&&st[l.k].c!=null);}
+function renderForecast(stIn){
+  const st=stIn||fcLoad(), b=document.getElementById('fcBody'); if(!b) return;
   b.innerHTML=FC_LINES.map(l=>{const v=st[l.k]||{};return `<tr style="border-top:1px solid #F0ECE4">
     <td style="padding:8px;font-weight:700">${l.name}</td>
     <td style="padding:8px;color:#666">${l.label} <span style="font-size:12px">(${l.hours} ש')</span></td>
-    <td style="padding:8px"><input type="number" min="0" inputmode="numeric" class="fc-input" id="fcC_${l.k}" value="${v.c??''}" oninput="fcCalc()" style="width:80px;background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:5px 8px;font-size:14px;font-weight:700;text-align:center;font-family:'Heebo',sans-serif"></td>
-    <td style="padding:8px"><select id="fcH_${l.k}" onchange="fcCalc()" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:5px 8px;font-family:'Heebo',sans-serif">
+    <td style="padding:8px"><input type="number" min="0" inputmode="numeric" class="fc-input" id="fcC_${l.k}" value="${v.c??''}" oninput="fcEdit('${l.k}')" style="width:80px;background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:5px 8px;font-size:14px;font-weight:700;text-align:center;font-family:'Heebo',sans-serif"></td>
+    <td style="padding:8px"><select id="fcH_${l.k}" onchange="fcEdit('${l.k}')" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:5px 8px;font-family:'Heebo',sans-serif">
       ${[1,2,3,4].map(h=>`<option value="${h}" ${(v.h||1)==h?'selected':''}>${['שעה','שעתיים','שלוש שעות','ארבע שעות'][h-1]}</option>`).join('')}
       <option value="full" ${v.h==='full'?'selected':''}>יום עבודה מלא</option>
     </select></td>
@@ -1349,8 +1355,74 @@ function fcCalc(){
   document.getElementById('fcCallsTotal').textContent=any?calls.toLocaleString('he-IL'):'—';
   localStorage.setItem(fcKey(),JSON.stringify(st));
 }
+function fcOpen(){
+  renderForecast();
+  fcPull(true);
+  clearInterval(fcPollT);
+  fcPollT=setInterval(()=>{
+    if(!document.getElementById('content-forecast').classList.contains('active')||!currentManager){clearInterval(fcPollT);return;}
+    if(!document.hidden) fcPull(false);
+  },30000);
+}
+function fcStatus(t,color){const e=document.getElementById('fcStatus'); if(e){e.textContent=t;e.style.color=color||'#888';}}
+async function fcGetRemote(){
+  const rows=await sb('/alert_settings?select=setting_value&setting_key=eq.'+encodeURIComponent(fcRemoteKey()));
+  if(!Array.isArray(rows)) throw new Error('read');
+  if(!rows.length) return null;
+  try{return JSON.parse(rows[0].setting_value)||{};}catch(e){return {};}
+}
+function fcShowMeta(r){
+  if(r&&r.at){const t=new Date(r.at).toLocaleTimeString('he-IL',{timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit'});
+    fcStatus('✓ משותף לכולם · עודכן לאחרונה '+t+(r.by?' ע"י '+r.by:''),'#1B7F3B');}
+  else fcStatus('✓ משותף לכולם','#1B7F3B');
+}
+async function fcPull(first){
+  if(fcSaving||Object.keys(fcDirty).length) return; // לא לדרוס הקלדה שעוד לא נשמרה
+  const a=document.activeElement; if(!first&&a&&/^fcC_|^fcH_/.test(a.id||'')) return;
+  try{
+    const r=await fcGetRemote();
+    if(r&&r.lines){ localStorage.setItem(fcKey(),JSON.stringify(r.lines)); renderForecast(r.lines); fcShowMeta(r); }
+    else if(first){
+      const local=fcLoad();
+      if(fcHasValues(local)){ FC_LINES.forEach(l=>{if(local[l.k]) fcDirty[l.k]=1;}); fcPush(); }
+      else fcStatus('✓ משותף לכולם · עוד לא הוזנו נתונים היום','#888');
+    }
+  }catch(e){ fcStatus('אין חיבור לשרת — הנתונים נשמרים רק במחשב הזה כרגע','#B45309'); }
+}
+function fcEdit(k){ fcDirty[k]=1; fcCalc(); fcStatus('שומר...','#888'); clearTimeout(fcSaveT); fcSaveT=setTimeout(fcPush,700); }
+async function fcPush(){
+  if(fcSaving){clearTimeout(fcSaveT);fcSaveT=setTimeout(fcPush,500);return;}
+  const keys=Object.keys(fcDirty); if(!keys.length) return;
+  fcSaving=true; fcDirty={};
+  const mine=fcLoad();
+  try{
+    const r=await fcGetRemote()||{};
+    const lines=Object.assign({},r.lines||{});
+    keys.forEach(k=>{ if(mine[k]) lines[k]=mine[k]; });
+    const val={lines,by:currentManager?currentManager.name:'',at:new Date().toISOString()};
+    const key=fcRemoteKey(), body={setting_value:JSON.stringify(val),updated_at:val.at};
+    let res=await fetch(SB_URL+'/alert_settings?setting_key=eq.'+encodeURIComponent(key),{method:'PATCH',headers:H,body:JSON.stringify(body)});
+    let upd=res.ok?await res.json():null;
+    if(res.ok&&Array.isArray(upd)&&!upd.length){
+      res=await fetch(SB_URL+'/alert_settings',{method:'POST',headers:H,body:JSON.stringify({setting_key:key,...body})});
+      upd=res.ok?await res.json():null;
+    }
+    if(!res.ok||!Array.isArray(upd)||!upd.length) throw new Error(res.status);
+    // שילוב שינויים של אחרים בשורות שלא נגעתי בהן
+    const a=document.activeElement, typing=a&&/^fcC_|^fcH_/.test(a.id||'');
+    localStorage.setItem(fcKey(),JSON.stringify(lines));
+    if(!typing&&!Object.keys(fcDirty).length) renderForecast(lines);
+    fcShowMeta(val);
+  }catch(e){
+    keys.forEach(k=>fcDirty[k]=1);
+    fcStatus('❌ השמירה נכשלה — נסה שוב (או צא והיכנס מחדש)','#C62828');
+  }finally{ fcSaving=false; if(Object.keys(fcDirty).length&&!document.getElementById('fcStatus').textContent.startsWith('❌')){clearTimeout(fcSaveT);fcSaveT=setTimeout(fcPush,500);} }
+}
 function fcNum(n){return n.toLocaleString('he-IL',{minimumFractionDigits:2,maximumFractionDigits:2});}
-function fcReset(){localStorage.removeItem(fcKey());renderForecast();}
+function fcReset(){
+  FC_LINES.forEach(l=>{document.getElementById('fcC_'+l.k).value='';document.getElementById('fcH_'+l.k).value='1';fcDirty[l.k]=1;});
+  fcCalc(); fcPush();
+}
 function switchTab(tab){
   document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
@@ -1359,7 +1431,7 @@ function switchTab(tab){
   if(tab==='agents') loadAgentsTable();
   if(tab==='trainings') loadTrainings();
   if(tab==='briefings') loadBriefings();
-  if(tab==='forecast') renderForecast();
+  if(tab==='forecast') fcOpen();
   if(tab==='admin'){ loadManagersTable(); loadAlertSettings(); loadThresholds(); loadManagerReports(); loadAllManagers().then(populateReportsSelects); }
   if(tab==='checklist'){
     loadAllManagers().then(()=>{
