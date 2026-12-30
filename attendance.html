@@ -45,6 +45,11 @@
     .header-manager{font-size:12px;color:#aaa;display:flex;align-items:center;gap:5px}
     .dot-green{width:6px;height:6px;border-radius:50%;background:#3DB870;animation:blink 2s infinite;flex-shrink:0}
     @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+    @keyframes critBlink{0%,100%{background:#FEE2E2;border-color:#DC2626}50%{background:#FCA5A5;border-color:#991B1B}}
+    .cl-task.critical{animation:critBlink 1s ease-in-out infinite;border:2px solid #DC2626!important}
+    .cl-crit-badge{font-size:11px;font-weight:800;color:#fff;background:#DC2626;padding:2px 8px;border-radius:6px;margin-right:6px;white-space:nowrap}
+    .cl-crit-toggle{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#DC2626;cursor:pointer;margin-left:6px;white-space:nowrap;user-select:none}
+    .cl-crit-toggle input{accent-color:#DC2626;width:15px;height:15px;cursor:pointer}
     .logout-btn{background:#2A2A2A;border:1px solid #333;border-radius:8px;padding:5px 12px;font-size:12px;color:#aaa;cursor:pointer;font-family:'Heebo',sans-serif;transition:background .18s}
     .logout-btn:hover{background:#333;color:#fff}
 
@@ -351,7 +356,7 @@
       <div class="header-clock" id="headerClock">--:--:--</div>
       <div style="font-size:10px;color:#444;font-variant-numeric:tabular-nums">⟳ <span id="refreshCount">30</span>ש׳</div>
       <div class="header-manager"><div class="dot-green"></div><span id="currentManagerName">—</span></div>
-      <button class="logout-btn" onclick="doLogout()"><i class="ti ti-logout"></i> יציאה</button>
+      <button class="logout-btn" onclick="logoutClick()"><i class="ti ti-logout"></i> יציאה</button>
     </div>
   </div>
 
@@ -1272,6 +1277,7 @@ async function initApp(){
 setInterval(()=>{ if(currentManager&&currentManager.token) revalidateSession('attendance_session'); },30*60*1000);
 
 function doLogout(){
+  clOpenCritical=0;
   if(currentManager&&currentManager.token) MP.logout(currentManager.token);
   delete H['x-mp-session'];
   currentManager=null;
@@ -2050,6 +2056,57 @@ async function loadSubordinates(){
   subEl.innerHTML=html;
 }
 
+// ── משימות קריטיות: רשימת item ids ב-alert_settings 'cl_critical' (רק אדיר כותב, כל מנהל מחובר קורא) ──
+let clCritical=new Set(), clOpenCritical=0, critPending=null;
+async function loadClCritical(){
+  try{
+    const rows=await sb('/alert_settings?select=setting_value&setting_key=eq.cl_critical');
+    clCritical=new Set(Array.isArray(rows)&&rows.length?(JSON.parse(rows[0].setting_value)||[]):[]);
+  }catch(e){}
+}
+async function toggleClCritical(id,on){
+  await loadClCritical();
+  on?clCritical.add(id):clCritical.delete(id);
+  const body={setting_value:JSON.stringify([...clCritical]),updated_at:new Date().toISOString()};
+  try{
+    let res=await fetch(SB_URL+'/alert_settings?setting_key=eq.cl_critical',{method:'PATCH',headers:H,body:JSON.stringify(body)});
+    let upd=res.ok?await res.json():null;
+    if(res.ok&&Array.isArray(upd)&&!upd.length){
+      res=await fetch(SB_URL+'/alert_settings',{method:'POST',headers:H,body:JSON.stringify({setting_key:'cl_critical',...body})});
+      upd=res.ok?await res.json():null;
+    }
+    if(!res.ok||!Array.isArray(upd)||!upd.length) throw new Error(res.status);
+    toast(on?'🔴 סומנה כמשימה קריטית':'הסימון הקריטי הוסר');
+  }catch(e){ toast('❌ השמירה נכשלה'); }
+  loadClEdit();
+}
+function showCriticalModal(text,onGo,goLabel){
+  critPending=onGo||null;
+  document.getElementById('critTaskText').textContent=text||'';
+  const go=document.getElementById('critGoBtn');
+  go.style.display=onGo?'':'none'; go.textContent=goLabel||'המשך בכל זאת';
+  document.getElementById('criticalModal').style.display='flex';
+}
+function closeCriticalModal(proceed){
+  document.getElementById('criticalModal').style.display='none';
+  const f=critPending; critPending=null;
+  if(proceed&&f) f();
+}
+function clTaskText(itemId){
+  const row=document.getElementById('clnote_'+itemId)?.closest('.cl-task');
+  return row?.querySelector('.cl-text')?.firstChild?.textContent.trim()||'';
+}
+function logoutClick(){
+  if(clOpenCritical>0&&currentManager&&!FULL_ADMIN.includes(currentManager.id)){
+    showCriticalModal('נשארו '+clOpenCritical+' משימות קריטיות פתוחות בצ\'ק ליסט שלך.',()=>doLogout(),'יציאה בכל זאת');
+    return;
+  }
+  doLogout();
+}
+window.addEventListener('beforeunload',e=>{
+  if(clOpenCritical>0&&currentManager&&!FULL_ADMIN.includes(currentManager.id)){e.preventDefault();e.returnValue='';}
+});
+
 async function loadClManager(){
   const today=getToday();
   const dow=getTodayDow();
@@ -2068,6 +2125,7 @@ async function loadClManager(){
   const comps=await sb('/checklist_completions?select=*&manager_name=eq.'+encodeURIComponent(currentManager.name)+'&work_date=eq.'+today);
   const doneIds={};
   if(Array.isArray(comps)) comps.forEach(c=>{doneIds[c.item_id]={completed_at:c.completed_at,notes:c.notes||'',link:c.link||'',status:c.status||'done',reason:c.not_done_reason||''};});
+  await loadClCritical();
   renderClManagerTasks(filtered,doneIds,today);
 }
 
@@ -2075,10 +2133,11 @@ function renderClManagerTasks(items,doneIds,today){
   const now=new Date();
   const nowMin=now.getHours()*60+now.getMinutes();
   const isAdmin=FULL_ADMIN.includes(currentManager.id);
-  let done=0;
+  let done=0, openCrit=0;
   let html='';
   items.forEach(item=>{
     const c=doneIds[item.id];
+    const isCrit=clCritical.has(item.id);
     const isNotDone=!!c&&c.status==='not_done';
     const isDone=!!c&&!isNotDone;
     const existingNotes=c?.notes||'';
@@ -2089,6 +2148,7 @@ function renderClManagerTasks(items,doneIds,today){
     const isOverdue=taskMin!==null&&!isDone&&!isNotDone&&taskMin<=nowMin;
     if(isDone) done++;
     let cls='cl-task'+(isDone?' done':isNotDone?' notdone':isFuture?' future':isOverdue?' overdue':'');
+    if(isCrit&&!isDone){cls+=' critical';openCrit++;}
     const checkCls='cl-check'+(isDone?' done':isFuture?' future':'');
     const xCls='cl-x'+(isNotDone?' notdone':isFuture?' future':'');
     const noteRequired=requiresNote&&!existingNotes&&!isFuture;
@@ -2097,10 +2157,11 @@ function renderClManagerTasks(items,doneIds,today){
         <div class="${checkCls}" title="בוצע" onclick="${isFuture?'':(`toggleClItem('${item.id}','${today}',${isDone},${requiresNote})`)}">
           ${isDone?'<i class="ti ti-check" style="font-size:12px"></i>':''}
         </div>
-        <div class="${xCls}" title="לא בוצע" onclick="${isFuture?'':(`clickClNotDone('${item.id}','${today}',${isNotDone})`)}">✕</div>
+        <div class="${xCls}" title="לא בוצע" onclick="${isFuture?'':(`clickClNotDone('${item.id}','${today}',${isNotDone},${isCrit})`)}">✕</div>
         <span class="cl-time">${escHtml(item.task_time||'')}</span>
         <div class="cl-text" style="flex:1">
           ${item.task_text}
+          ${isCrit?'<span class="cl-crit-badge">🔴 משימה קריטית</span>':''}
           ${requiresNote?'<span style="font-size:10px;font-weight:700;color:#D97706;margin-right:6px">★ דורש הערה</span>':''}
           ${item.link?`<a href="${safeHref(item.link)}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;font-weight:600;text-decoration:none;display:inline-block;margin-right:6px">🔗 פתח קישור</a>`:''}
           ${isNotDone?`<div class="cl-notdone-reason">❌ לא בוצע: ${escHtml(c.reason)}</div>`:''}
@@ -2124,6 +2185,7 @@ function renderClManagerTasks(items,doneIds,today){
       ${item.link?`<div style="padding-right:2.5rem;margin-top:4px"><a href="${safeHref(item.link)}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;font-weight:600;text-decoration:none">🔗 פתח קישור</a></div>`:''}
     </div>`;
   });
+  clOpenCritical=openCrit;
   document.getElementById('clTasksList').innerHTML=html||'<div class="empty-msg">אין משימות להיום</div>';
   const pct=items.length?Math.round(done/items.length*100):0;
   document.getElementById('clManagerScore').textContent=pct+'%';
@@ -2260,7 +2322,11 @@ async function toggleClItem(itemId,today,isDone,requiresNote){
 
 // ── X — משימה לא בוצעה (חובה לציין סיבה) ──
 let notDoneState=null;
-async function clickClNotDone(itemId,today,isNotDone){
+async function clickClNotDone(itemId,today,isNotDone,isCrit,confirmed){
+  if(isCrit&&!isNotDone&&!confirmed){
+    showCriticalModal(clTaskText(itemId),()=>clickClNotDone(itemId,today,false,true,true),'דווח "לא בוצע" בכל זאת');
+    return;
+  }
   if(isNotDone){
     // לחיצה חוזרת על X — ביטול הסימון
     await fetch(SB_URL+'/checklist_completions?item_id=eq.'+itemId+'&work_date=eq.'+today,{method:'DELETE',headers:H});
@@ -2487,17 +2553,19 @@ async function loadClEdit(){
   renderClEditList(Array.isArray(items)?items:[]);
 }
 
-function renderClEditList(items){
+async function renderClEditList(items){
   const isAdmin=FULL_ADMIN.includes(currentManager.id);
   const container=document.getElementById('clEditList');
+  await loadClCritical();
   container.innerHTML=items.length?items.map((item,idx)=>`
-    <div class="cl-task" draggable="${isAdmin?'true':'false'}" data-id="${item.id}" data-idx="${idx}">
+    <div class="cl-task${clCritical.has(item.id)?' critical':''}" draggable="${isAdmin?'true':'false'}" data-id="${item.id}" data-idx="${idx}">
       ${isAdmin?'<span style="color:#C8C4BC;cursor:grab;margin-left:4px;font-size:14px">⠿</span>':''}
       <span class="cl-time">${escHtml(item.task_time||'—')}</span>
       <div style="flex:1">
         <div class="cl-text">${escHtml(item.task_text)}</div>
         ${item.link?`<a href="${safeHref(item.link)}" target="_blank" rel="noopener" style="font-size:11px;color:#1D4ED8;font-weight:600;text-decoration:none">🔗 פתח קישור</a>`:''}
       </div>
+      ${isAdmin?`<label class="cl-crit-toggle" title="משימה קריטית — תהבהב באדום אצל המנהל"><input type="checkbox" ${clCritical.has(item.id)?'checked':''} onchange="toggleClCritical('${item.id}',this.checked)">קריטית</label>`:(clCritical.has(item.id)?'<span class="cl-crit-badge">🔴 קריטית</span>':'')}
       ${item.requires_note?`<span style="font-size:10px;font-weight:700;color:#D97706;background:#FEF9C3;padding:2px 7px;border-radius:6px;margin-left:4px">דורש הערה</span>`:''}
       <span style="font-size:10px;color:#AAA;padding:2px 6px;background:#F0EDE6;border-radius:4px;margin-left:4px">${item.day_of_week===null?'כל הימים':['א׳','ב׳','ג׳','ד׳','ה׳'][item.day_of_week]||''}</span>
       ${isAdmin?`<button class="edit-btn" data-id="${item.id}" data-text="${item.task_text.replace(/"/g,'&quot;')}" data-time="${escHtml(item.task_time||'')}" data-link="${(item.link||'').replace(/"/g,'&quot;')}" onclick="editClItem(this)" style="margin-left:4px">✏️</button>
@@ -3465,6 +3533,18 @@ setInterval(async ()=>{
 </div>
 
 <!-- מודל: משימה לא בוצעה — סיבה חובה -->
+<div id="criticalModal" style="display:none;position:fixed;inset:0;z-index:250;background:rgba(127,29,29,.45);align-items:center;justify-content:center;padding:16px">
+  <div style="background:#fff;border-radius:18px;padding:1.8rem;width:420px;max-width:100%;box-shadow:0 8px 40px rgba(0,0,0,.25);border:3px solid #DC2626;text-align:center">
+    <div style="font-size:40px;line-height:1">🔴</div>
+    <div style="font-size:19px;font-weight:900;color:#DC2626;margin:.5rem 0">שים לב — מדובר במשימה קריטית</div>
+    <div style="font-size:15px;font-weight:700;color:#1A1A1A;margin-bottom:.6rem">יש לבצע ללא דחייה</div>
+    <div style="font-size:13px;color:#555;margin-bottom:1.2rem" id="critTaskText"></div>
+    <div style="display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap">
+      <button onclick="closeCriticalModal(false)" style="background:#DC2626;color:#fff;border:none;border-radius:10px;padding:10px 22px;font-size:14px;font-weight:800;cursor:pointer;font-family:'Heebo',sans-serif">הבנתי, חוזר לבצע</button>
+      <button id="critGoBtn" onclick="closeCriticalModal(true)" style="background:#F8F6F2;color:#555;border:1.5px solid #E8E4DC;border-radius:10px;padding:10px 16px;font-size:13px;cursor:pointer;font-family:'Heebo',sans-serif">המשך בכל זאת</button>
+    </div>
+  </div>
+</div>
 <div id="notDoneModal" onclick="if(event.target===this)closeNotDoneModal()" style="display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.35);align-items:center;justify-content:center;padding:16px">
   <div style="background:#fff;border-radius:18px;padding:1.8rem;width:420px;max-width:100%;box-shadow:0 8px 40px rgba(0,0,0,.15)">
     <div style="font-size:16px;font-weight:800;color:#DC2626;margin-bottom:.4rem">❌ המשימה לא בוצעה</div>
