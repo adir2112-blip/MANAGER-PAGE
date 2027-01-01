@@ -401,7 +401,9 @@ new MutationObserver(()=>{clearTimeout(window._fm);window._fm=setTimeout(autoFit
 setTimeout(autoFit,300);
 
 // ---- refresh loop ----
-function loadAll(){loadFF();loadYR();loadTaqan();loadManagerCalls();loadClOverdue();}
+// manager calls come from the files system's Supabase (free plan, egress): every 5 minutes, not every minute
+let mcTick=0;
+function loadAll(){loadFF();loadYR();loadTaqan();if(mcTick++%5===0)loadManagerCalls();loadClOverdue();}
 let cd=60;
 setInterval(()=>{cd--; $('ringC').style.strokeDashoffset=(94.2*(1-cd/60)).toFixed(1); if(cd<=0){cd=60;loadAll();}},1000);
 setInterval(loadEmails,5*60*1000);
