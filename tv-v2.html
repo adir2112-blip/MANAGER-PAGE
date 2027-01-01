@@ -401,9 +401,11 @@ new MutationObserver(()=>{clearTimeout(window._fm);window._fm=setTimeout(autoFit
 setTimeout(autoFit,300);
 
 // ---- refresh loop ----
-// manager calls come from the files system's Supabase (free plan, egress): every 5 minutes, not every minute
-let mcTick=0;
-function loadAll(){loadFF();loadYR();loadTaqan();if(mcTick++%5===0)loadManagerCalls();loadClOverdue();}
+// manager calls come from the files system's Supabase (free plan, egress). Owner 1.1.2027:
+// once an hour, Sun-Thu 08:00-18:00 Israel time only (plus once when the screen opens)
+let mcLast=0;
+function mcDue(){ const t=il(); if(!mcLast) return true; return t.dow<=4 && t.h>=8 && t.h<18 && Date.now()-mcLast>=3600000; }
+function loadAll(){loadFF();loadYR();loadTaqan();if(mcDue()){mcLast=Date.now();loadManagerCalls();}loadClOverdue();}
 let cd=60;
 setInterval(()=>{cd--; $('ringC').style.strokeDashoffset=(94.2*(1-cd/60)).toFixed(1); if(cd<=0){cd=60;loadAll();}},1000);
 setInterval(loadEmails,5*60*1000);
