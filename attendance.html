@@ -367,9 +367,53 @@
     <div class="nav-tab" onclick="switchTab('checklist')" id="tab-checklist" style="display:none">✅ צ'ק ליסט</div>
     <div class="nav-tab" onclick="switchTab('trainings')" id="tab-trainings" style="display:none">🎓 הכשרות</div>
     <div class="nav-tab" onclick="switchTab('briefings')" id="tab-briefings" style="display:none">📣 תדריכי עובדים</div>
+    <div class="nav-tab" onclick="switchTab('emergency')" id="tab-emergency" style="color:#DC2626;font-weight:800">🚨 עבודה בשגרת חירום</div>
     <div class="nav-tab" onclick="window.open('history.html','_blank')" id="tab-history">📊 היסטוריה</div>
     <div class="nav-tab" onclick="switchTab('forecast')" id="tab-forecast" style="display:none">📈 צפי תקינה יומי</div>
     <div class="nav-tab admin-tab" onclick="switchTab('admin')" id="tab-admin" style="display:none">⚙️ מנהלים</div>
+  </div>
+
+  <!-- EMERGENCY -->
+  <div class="tab-content main" id="content-emergency">
+    <div style="background:#fff;border:2px solid #FCA5A5;border-radius:14px;padding:1.2rem">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.8rem;margin-bottom:.8rem">
+        <div>
+          <div style="font-size:18px;font-weight:900;color:#B91C1C">🚨 עבודה בשגרת חירום</div>
+          <div style="font-size:13px;color:#888">סמנו לכל עובד מה יש לו בבית. כל 5 מסומנים = כשיר לעבודה מהבית. הנתונים משותפים לכל המנהלים.</div>
+        </div>
+        <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+          <select id="emDept" onchange="renderEmergency()" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:6px 10px;font-family:'Heebo',sans-serif;font-weight:700"></select>
+          <input id="emSearch" oninput="renderEmergency()" placeholder="חיפוש עובד..." style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:6px 10px;font-family:'Heebo',sans-serif;width:150px">
+          <select id="emShow" onchange="renderEmergency()" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:6px 10px;font-family:'Heebo',sans-serif">
+            <option value="all">כל העובדים</option><option value="fit">רק כשירים</option><option value="unfit">רק לא כשירים</option>
+          </select>
+        </div>
+      </div>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:760px">
+        <thead><tr style="text-align:center;color:#666;font-size:12px;background:#FEF2F2">
+          <th style="padding:9px;text-align:right">#</th><th style="padding:9px;text-align:right">שם עובד</th><th style="padding:9px;text-align:right">מחלקה</th>
+          <th style="padding:9px">VPN</th><th style="padding:9px">מחשב ביתי</th><th style="padding:9px">אינטרנט בבית</th><th style="padding:9px">סביבת עבודה שקטה</th><th style="padding:9px">אוזניות ומיקרופון</th><th style="padding:9px">סטטוס</th>
+        </tr></thead>
+        <tbody id="emBody"><tr><td colspan="9" class="empty-msg">טוען...</td></tr></tbody>
+      </table></div>
+      <div id="emStatus" style="margin-top:.6rem;font-size:12px;color:#888"></div>
+      <div style="margin-top:1.6rem;padding-top:1rem;border-top:2px dashed #FCA5A5">
+        <div style="font-size:16px;font-weight:900;color:#B91C1C">📅 לו"ז עבודה מהבית — <span id="emWeekLabel"></span></div>
+        <div style="font-size:13px;color:#888;margin-bottom:.6rem">בכל יום המנהל מסמן מי מהעובדים הכשירים עובד מהבית. אפשר לסמן רק עובד כשיר (כל 5 הסימונים למעלה).</div>
+        <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:640px">
+          <thead><tr style="text-align:center;color:#666;font-size:12px;background:#FEF2F2" id="emSchedHead"></tr></thead>
+          <tbody id="emSchedBody"></tbody>
+        </table></div>
+      </div>
+      <div style="margin-top:1.6rem;padding-top:1rem;border-top:2px dashed #FCA5A5">
+        <div style="font-size:16px;font-weight:900">📊 טבלת סיכום — עובדים כשירים לעבודה לפי מחלקה</div>
+        <div style="overflow-x:auto;margin-top:.6rem"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:640px">
+          <thead><tr style="text-align:center;color:#666;font-size:12px;background:#F8F6F2" id="emSumHead"></tr></thead>
+          <tbody id="emSumBody"></tbody>
+          <tfoot id="emSumFoot"></tfoot>
+        </table></div>
+      </div>
+    </div>
   </div>
 
   <!-- FORECAST -->
@@ -1429,6 +1473,125 @@ function fcReset(){
   FC_LINES.forEach(l=>{document.getElementById('fcC_'+l.k).value='';document.getElementById('fcH_'+l.k).value='1';fcDirty[l.k]=1;});
   fcCalc(); fcPush();
 }
+
+// ===== עבודה בשגרת חירום =====
+// נשמר ב-special_tasks בתאריך קבוע 2000-01-01 (hours=0, notes=JSON של הסימונים) — טבלה שכל מנהל מחובר כותב אליה
+const EM_DATE='2000-01-01';
+const EM_COLS=[{k:'vpn',t:'VPN'},{k:'pc',t:'מחשב ביתי'},{k:'net',t:'אינטרנט בבית'},{k:'quiet',t:'סביבת עבודה שקטה'},{k:'head',t:'אוזניות ומיקרופון'}];
+let emData={}, emPollT=null, emBusy={}, emQueue={};
+// ראשון-חמישי הקרובים (בשישי/שבת — השבוע הבא; באמצע שבוע — השבוע הנוכחי), לפי שעון ישראל
+function emWeek(){
+  const t=new Date(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'})+'T12:00:00Z');
+  const dow=t.getUTCDay(); const sun=new Date(t); sun.setUTCDate(t.getUTCDate()+(dow>=5?7-dow:-dow));
+  return [0,1,2,3,4].map(i=>{const d=new Date(sun);d.setUTCDate(sun.getUTCDate()+i);const iso=d.toISOString().slice(0,10);
+    return {iso,name:['ראשון','שני','שלישי','רביעי','חמישי'][i],label:d.getUTCDate()+'.'+(d.getUTCMonth()+1)};});
+}
+function emFit(agentId){const d=emData[agentId]||{};return EM_COLS.every(c=>d[c.k]);}
+async function loadEmergency(){
+  if(!allAgents.length) await loadAllAgents();
+  const rows=await sb('/special_tasks?select=id,agent_id,notes,created_by,created_at&task_date=eq.'+EM_DATE);
+  if(!Array.isArray(rows)) throw new Error('read');
+  const next={};
+  rows.forEach(r=>{try{const v=Object.assign(JSON.parse(r.notes||'{}'),{_id:r.id,_by:r.created_by});const o=next[r.agent_id];if(!o||(v.at||'')>=(o.at||''))next[r.agent_id]=v;}catch(e){}});
+  emData=next;
+}
+async function openEmergency(){
+  const sel=document.getElementById('emDept');
+  try{ await loadEmergency(); }catch(e){ document.getElementById('emBody').innerHTML='<tr><td colspan="9" class="empty-msg">שגיאה בטעינה — נסה לרענן</td></tr>'; return; }
+  const depts=[...new Set(allAgents.map(a=>a.activity).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he'));
+  const cur=sel.value;
+  sel.innerHTML='<option value="">כל המחלקות</option>'+depts.map(d=>`<option value="${escHtml(d)}">${escHtml(d)}</option>`).join('');
+  if(cur&&depts.includes(cur)) sel.value=cur;
+  else if(!sel.dataset.init){ sel.dataset.init=1; if(currentManager&&depts.includes(currentManager.activity)&&!FULL_ADMIN.includes(currentManager.id)) sel.value=currentManager.activity; }
+  renderEmergency();
+  clearInterval(emPollT);
+  emPollT=setInterval(async()=>{
+    if(!document.getElementById('content-emergency').classList.contains('active')||!currentManager){clearInterval(emPollT);return;}
+    if(document.hidden||Object.keys(emBusy).length) return;
+    try{ await loadEmergency(); renderEmergency(); }catch(e){}
+  },30000);
+}
+function renderEmergency(){
+  const dept=document.getElementById('emDept').value, q=(document.getElementById('emSearch').value||'').trim(), show=document.getElementById('emShow').value;
+  const list=allAgents.filter(a=>(!dept||a.activity===dept)&&(!q||a.name.includes(q))&&(show==='all'||(show==='fit')===emFit(a.id)));
+  const body=document.getElementById('emBody');
+  body.innerHTML=list.length?list.map((a,i)=>{
+    const d=emData[a.id]||{}, fit=emFit(a.id);
+    return `<tr style="border-top:1px solid #F0ECE4;text-align:center">
+      <td style="padding:7px;color:#AAA;text-align:right">${i+1}</td>
+      <td style="padding:7px;font-weight:700;text-align:right">${escHtml(a.name)}</td>
+      <td style="padding:7px;text-align:right"><span class="activity-tag">${escHtml(a.activity||'')}</span></td>
+      ${EM_COLS.map(c=>`<td style="padding:7px"><button class="tr-check${d[c.k]?' on':''}" onclick="emToggle('${a.id}','${c.k}',this)" title="${c.t}">✓</button></td>`).join('')}
+      <td style="padding:7px"><span style="display:inline-block;min-width:96px;padding:4px 10px;border-radius:8px;font-weight:800;font-size:12px;${fit?'background:#DCFCE7;color:#15803D;border:1.5px solid #16A34A':'background:#FEE2E2;color:#B91C1C;border:1.5px solid #DC2626'}">${fit?'🟢 כשיר לעבודה':'🔴 לא כשיר'}</span></td>
+    </tr>`;}).join(''):'<tr><td colspan="9" class="empty-msg">אין עובדים</td></tr>';
+  // לו"ז שבועי
+  const wk=emWeek();
+  document.getElementById('emWeekLabel').textContent='ראשון '+wk[0].label+' עד חמישי '+wk[4].label;
+  document.getElementById('emSchedHead').innerHTML='<th style="padding:9px;text-align:right">#</th><th style="padding:9px;text-align:right">שם עובד</th><th style="padding:9px;text-align:right">מחלקה</th><th style="padding:9px">כשירות</th>'+wk.map(d=>`<th style="padding:9px">${d.name}<br><span style="font-weight:400">${d.label}</span></th>`).join('');
+  document.getElementById('emSchedBody').innerHTML=list.length?list.map((a,i)=>{
+    const d=emData[a.id]||{}, fit=emFit(a.id), days=d.days||{};
+    return `<tr style="border-top:1px solid #F0ECE4;text-align:center;${fit?'':'opacity:.55'}">
+      <td style="padding:7px;color:#AAA;text-align:right">${i+1}</td>
+      <td style="padding:7px;font-weight:700;text-align:right">${escHtml(a.name)}</td>
+      <td style="padding:7px;text-align:right"><span class="activity-tag">${escHtml(a.activity||'')}</span></td>
+      <td style="padding:7px;font-size:12px;font-weight:800;color:${fit?'#15803D':'#B91C1C'}">${fit?'🟢 כשיר':'🔴 לא כשיר'}</td>
+      ${wk.map(w=>fit?`<td style="padding:7px"><button class="tr-check${days[w.iso]?' on':''}" onclick="emDay('${a.id}','${w.iso}',this)" title="${w.name} ${w.label}">✓</button></td>`:'<td style="padding:7px;color:#CCC">—</td>').join('')}
+    </tr>`;}).join(''):'<tr><td colspan="9" class="empty-msg">אין עובדים</td></tr>';
+  // טבלת סיכום לפי מחלקה (כל העובדים, לא לפי החיפוש/סינון)
+  const by={};
+  allAgents.forEach(a=>{const k=a.activity||'ללא מחלקה';const o=by[k]=by[k]||{total:0,fit:0,days:wk.map(()=>0)};o.total++;
+    if(emFit(a.id)){o.fit++;const days=(emData[a.id]||{}).days||{};wk.forEach((w,j)=>{if(days[w.iso])o.days[j]++;});}});
+  const keys=Object.keys(by).sort((a,b)=>a.localeCompare(b,'he'));
+  const tot={total:0,fit:0,days:wk.map(()=>0)};
+  keys.forEach(k=>{tot.total+=by[k].total;tot.fit+=by[k].fit;by[k].days.forEach((n,j)=>tot.days[j]+=n);});
+  document.getElementById('emSumHead').innerHTML='<th style="padding:9px;text-align:right">מחלקה</th><th style="padding:9px">סה"כ עובדים</th><th style="padding:9px">כשירים לעבודה</th><th style="padding:9px">% כשירים</th>'+wk.map(d=>`<th style="padding:9px">עובדים ב${d.name}<br><span style="font-weight:400">${d.label}</span></th>`).join('');
+  const row=(name,v,strong)=>{const pct=v.total?Math.round(v.fit/v.total*100):0;const col=pct>=80?'#15803D':pct>=50?'#B45309':'#B91C1C';
+    return `<tr style="text-align:center;border-top:${strong?'2px solid #1A1A1A':'1px solid #F0ECE4'};${strong?'font-weight:900;background:#F8F6F2':''}">
+      <td style="padding:9px;text-align:right;font-weight:800">${escHtml(name)}</td>
+      <td style="padding:9px">${v.total}</td>
+      <td style="padding:9px;font-size:16px;font-weight:900;color:${col}">${v.fit}</td>
+      <td style="padding:9px;color:${col};font-weight:700">${pct}%</td>
+      ${v.days.map(n=>`<td style="padding:9px;font-weight:800">${n}</td>`).join('')}</tr>`;};
+  document.getElementById('emSumBody').innerHTML=keys.map(k=>row(k,by[k],false)).join('');
+  document.getElementById('emSumFoot').innerHTML=row('סה"כ עובדים כשירים',tot,true);
+}
+async function emSave(agentId,mutate,btn){
+  const a=allAgents.find(x=>x.id===agentId); if(!a) return;
+  emBusy[agentId]=1; if(btn) btn.disabled=true;
+  const prev=JSON.parse(JSON.stringify(emData[agentId]||{}));
+  const next={}; EM_COLS.forEach(c=>next[c.k]=!!prev[c.k]); next.days=Object.assign({},prev.days||{});
+  mutate(next);
+  next.by=currentManager?currentManager.name:''; next.at=new Date().toISOString();
+  emData[agentId]=Object.assign({},next,{_id:prev._id}); renderEmergency();
+  const run=()=>emSend(a,agentId,prev);
+  emQueue[agentId]=(emQueue[agentId]||Promise.resolve()).then(run,run);
+}
+async function emSend(a,agentId,prev){
+  emBusy[agentId]=1;
+  const cur=Object.assign({},emData[agentId]); delete cur._id; delete cur._by;
+  const payload={agent_id:a.id,agent_name:a.name,agent_id_number:a.id_number||null,activity:a.activity,task_date:EM_DATE,hours:0,notes:JSON.stringify(cur),created_by:cur.by};
+  const next=cur;
+  try{
+    let res, rows;
+    const ex=await sb('/special_tasks?select=id&agent_id=eq.'+a.id+'&task_date=eq.'+EM_DATE);
+    if(Array.isArray(ex)&&ex.length){
+      res=await fetch(SB_URL+'/special_tasks?id=eq.'+ex[0].id,{method:'PATCH',headers:H,body:JSON.stringify(payload)});
+    } else {
+      res=await fetch(SB_URL+'/special_tasks',{method:'POST',headers:H,body:JSON.stringify(payload)});
+    }
+    rows=res.ok?await res.json():null;
+    if(!res.ok||!Array.isArray(rows)||!rows.length) throw new Error(res.status);
+    emData[agentId]._id=rows[0].id;
+    document.getElementById('emStatus').textContent='✓ נשמר · '+a.name+' · עודכן ע"י '+next.by;
+    document.getElementById('emStatus').style.color='#15803D';
+  }catch(e){
+    emData[agentId]=prev; renderEmergency();
+    document.getElementById('emStatus').textContent='❌ השמירה נכשלה עבור '+a.name+' — נסה שוב (או צא והיכנס מחדש)';
+    document.getElementById('emStatus').style.color='#C62828';
+  }finally{ delete emBusy[agentId]; }
+}
+function emToggle(agentId,col,btn){ emSave(agentId,n=>{n[col]=!n[col];},btn); }
+function emDay(agentId,iso,btn){ if(!emFit(agentId)) return; emSave(agentId,n=>{n.days[iso]=!n.days[iso]; if(!n.days[iso]) delete n.days[iso];},btn); }
 function switchTab(tab){
   document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
@@ -1438,6 +1601,7 @@ function switchTab(tab){
   if(tab==='trainings') loadTrainings();
   if(tab==='briefings') loadBriefings();
   if(tab==='forecast') fcOpen();
+  if(tab==='emergency') openEmergency();
   if(tab==='admin'){ loadManagersTable(); loadAlertSettings(); loadThresholds(); loadManagerReports(); loadAllManagers().then(populateReportsSelects); }
   if(tab==='checklist'){
     loadAllManagers().then(()=>{
