@@ -63,7 +63,7 @@ begin
   select s.id, s.notes into v_row
     from public.special_tasks s
    where s.agent_id::text = p_agent and s.task_date = date '2000-01-01'
-   order by s.id desc limit 1;
+   order by s.created_at desc nulls last limit 1;
   if v_row.id is not null then
     begin v_old := coalesce(v_row.notes::jsonb, '{}'::jsonb); exception when others then v_old := '{}'::jsonb; end;
   end if;
