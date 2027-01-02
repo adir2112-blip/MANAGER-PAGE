@@ -26,6 +26,11 @@
   .box{width:32px;height:32px;border-radius:9px;border:2px solid #D6D2C8;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;color:transparent;flex-shrink:0}
   .item.on{border-color:#16A34A;background:#F0FDF4}
   .item.on .box{background:#16A34A;border-color:#16A34A;color:#fff}
+  .item.vpn{border:2.5px solid #DC2626;background:#FEF2F2}
+  .item.vpn .t{color:#B91C1C;font-size:19px;font-weight:900}
+  .item.vpn .box{border-color:#DC2626}
+  .item.vpn.on{border-color:#16A34A;background:#F0FDF4}
+  .vpn-note{font-size:13px;font-weight:900;color:#B91C1C;margin-top:3px}
   .status{margin-top:1rem;border-radius:12px;padding:12px;text-align:center;font-size:17px;font-weight:900}
   .status.fit{background:#DCFCE7;color:#15803D;border:2px solid #16A34A}
   .status.unfit{background:#FEE2E2;color:#B91C1C;border:2px solid #DC2626}
@@ -66,7 +71,7 @@
 <script>
 const URL_='https://mxgqhzjhiepjchhofclc.supabase.co/rest/v1';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Z3FoempoaWVwamNoaG9mY2xjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMDQwNzYsImV4cCI6MjA5NzU4MDA3Nn0._1PRPhD6H0F7Cgm4VBp1Q0dn0DLpgnPre1KSusoZWhg';
-const COLS=[{k:'vpn',t:'VPN',d:'חיבור VPN לעבודה מותקן ועובד'},{k:'pc',t:'מחשב ביתי',d:'מחשב שאפשר לעבוד עליו'},{k:'net',t:'אינטרנט בבית',d:'חיבור יציב'},{k:'quiet',t:'סביבת עבודה שקטה',d:'מקום שקט לשיחות'},{k:'head',t:'אוזניות ומיקרופון',d:'תקינים ומחוברים'}];
+const COLS=[{k:'vpn',t:'VPN — הכי חשוב',d:'חיבור VPN לעבודה מותקן ועובד',note:'במידה ואתה לא בטוח שיש לך — נא לפנות מיידית למנהל הישיר'},{k:'pc',t:'מחשב ביתי',d:'מחשב שאפשר לעבוד עליו'},{k:'net',t:'אינטרנט בבית',d:'חיבור יציב'},{k:'quiet',t:'סביבת עבודה שקטה',d:'מקום שקט לשיחות'},{k:'head',t:'אוזניות ומיקרופון',d:'תקינים ומחוברים'}];
 let agents=[], me=null, pin='', state={};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function rpc(name,args){
@@ -105,10 +110,10 @@ async function login(){
   finally{ b.disabled=false; }
 }
 function render(){
-  document.getElementById('items').innerHTML=COLS.map(c=>`<div class="item${state[c.k]?' on':''}" onclick="tog('${c.k}')"><div><div class="t">${c.t}</div><div class="d">${c.d}</div></div><div class="box">✓</div></div>`).join('');
+  document.getElementById('items').innerHTML=COLS.map(c=>`<div class="item${c.k==='vpn'?' vpn':''}${state[c.k]?' on':''}" onclick="tog('${c.k}')"><div><div class="t">${c.k==='vpn'?'🔴 ':''}${c.t}</div><div class="d">${c.d}</div>${c.note?`<div class="vpn-note">(${c.note})</div><div class="vpn-note" style="background:#DC2626;color:#fff;border-radius:6px;padding:3px 8px;margin-top:5px;display:inline-block">⛔ ללא VPN פעיל לא ניתן לעבוד מהבית</div>`:''}</div><div class="box">✓</div></div>`).join('');
   const fit=COLS.every(c=>state[c.k]), st=document.getElementById('status');
   st.className='status '+(fit?'fit':'unfit');
-  st.textContent=fit?'🟢 כשיר לעבודה מהבית':'🔴 לא כשיר — חסר: '+COLS.filter(c=>!state[c.k]).map(c=>c.t).join(', ');
+  st.textContent=fit?'🟢 כשיר לעבודה מהבית':'🔴 לא כשיר — חסר: '+COLS.filter(c=>!state[c.k]).map(c=>c.k==='vpn'?'VPN':c.t).join(', ');
   document.getElementById('meta').textContent=state.self_at?'עדכנת לאחרונה: '+fmt(state.self_at):'';
 }
 function tog(k){ state[k]=!state[k]; document.getElementById('ok').classList.add('hidden'); render(); }

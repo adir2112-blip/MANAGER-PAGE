@@ -380,6 +380,7 @@
         <div>
           <div style="font-size:18px;font-weight:900;color:#B91C1C">🚨 עבודה בשגרת חירום</div>
           <div style="font-size:13px;color:#888">סמנו לכל עובד מה יש לו בבית. כל 5 מסומנים = כשיר לעבודה מהבית. הנתונים משותפים לכל המנהלים.</div>
+          <div style="font-size:13px;font-weight:900;color:#fff;background:#DC2626;border-radius:8px;padding:5px 10px;margin-top:6px;display:inline-block">⛔ ללא VPN פעיל לא ניתן לעבוד מהבית <span style="font-weight:700">(עובד שלא בטוח שיש לו — לפנות מיידית למנהל הישיר)</span></div>
           <div style="font-size:13px;margin-top:4px">🔗 קישור לעובדים (ממלאים לבד): <a href="https://adir2112-blip.github.io/MANAGER-PAGE/emergency.html" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:700">adir2112-blip.github.io/MANAGER-PAGE/emergency.html</a>
             <button onclick="navigator.clipboard.writeText('https://adir2112-blip.github.io/MANAGER-PAGE/emergency.html').then(()=>toast('הקישור הועתק ✓'))" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:7px;padding:2px 8px;font-size:11px;cursor:pointer;font-family:'Heebo',sans-serif">העתק</button></div>
         </div>
@@ -394,7 +395,7 @@
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:760px">
         <thead><tr style="text-align:center;color:#666;font-size:12px;background:#FEF2F2">
           <th style="padding:9px;text-align:right">#</th><th style="padding:9px;text-align:right">שם עובד</th><th style="padding:9px;text-align:right">מחלקה</th>
-          <th style="padding:9px">VPN</th><th style="padding:9px">מחשב ביתי</th><th style="padding:9px">אינטרנט בבית</th><th style="padding:9px">סביבת עבודה שקטה</th><th style="padding:9px">אוזניות ומיקרופון</th><th style="padding:9px">סטטוס</th>
+          <th style="padding:9px;color:#fff;background:#DC2626;font-size:14px;font-weight:900;border-radius:6px 6px 0 0">🔴 VPN<br><span style="font-size:10px;font-weight:700">הכי חשוב</span></th><th style="padding:9px">מחשב ביתי</th><th style="padding:9px">אינטרנט בבית</th><th style="padding:9px">סביבת עבודה שקטה</th><th style="padding:9px">אוזניות ומיקרופון</th><th style="padding:9px">סטטוס</th>
         </tr></thead>
         <tbody id="emBody"><tr><td colspan="9" class="empty-msg">טוען...</td></tr></tbody>
       </table></div>
@@ -1530,7 +1531,7 @@ function renderEmergency(){
       <td style="padding:7px;color:#AAA;text-align:right">${i+1}</td>
       <td style="padding:7px;font-weight:700;text-align:right">${escHtml(a.name)}</td>
       <td style="padding:7px;text-align:right"><span class="activity-tag">${escHtml(a.activity||'')}</span></td>
-      ${EM_COLS.map(c=>`<td style="padding:7px"><button class="tr-check${d[c.k]?' on':''}" onclick="emToggle('${a.id}','${c.k}',this)" title="${c.t}">✓</button></td>`).join('')}
+      ${EM_COLS.map(c=>`<td style="padding:7px;${c.k==='vpn'?'background:#FEF2F2':''}"><button class="tr-check${d[c.k]?' on':''}" onclick="emToggle('${a.id}','${c.k}',this)" title="${c.t}" ${c.k==='vpn'&&!d[c.k]?'style="border:2px solid #DC2626"':''}>✓</button></td>`).join('')}
       <td style="padding:7px"><span style="display:inline-block;min-width:96px;padding:4px 10px;border-radius:8px;font-weight:800;font-size:12px;${fit?'background:#DCFCE7;color:#15803D;border:1.5px solid #16A34A':'background:#FEE2E2;color:#B91C1C;border:1.5px solid #DC2626'}">${fit?'🟢 כשיר לעבודה':'🔴 לא כשיר'}</span>${emMeta(d)}</td>
     </tr>`;}).join(''):'<tr><td colspan="9" class="empty-msg">אין עובדים</td></tr>';
   // לו"ז שבועי
