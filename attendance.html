@@ -380,6 +380,8 @@
         <div>
           <div style="font-size:18px;font-weight:900;color:#B91C1C">🚨 עבודה בשגרת חירום</div>
           <div style="font-size:13px;color:#888">סמנו לכל עובד מה יש לו בבית. כל 5 מסומנים = כשיר לעבודה מהבית. הנתונים משותפים לכל המנהלים.</div>
+          <div style="font-size:13px;margin-top:4px">🔗 קישור לעובדים (ממלאים לבד): <a href="https://adir2112-blip.github.io/MANAGER-PAGE/emergency.html" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:700">adir2112-blip.github.io/MANAGER-PAGE/emergency.html</a>
+            <button onclick="navigator.clipboard.writeText('https://adir2112-blip.github.io/MANAGER-PAGE/emergency.html').then(()=>toast('הקישור הועתק ✓'))" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:7px;padding:2px 8px;font-size:11px;cursor:pointer;font-family:'Heebo',sans-serif">העתק</button></div>
         </div>
         <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
           <select id="emDept" onchange="renderEmergency()" style="background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:8px;padding:6px 10px;font-family:'Heebo',sans-serif;font-weight:700"></select>
@@ -1486,6 +1488,13 @@ function emWeek(){
   return [0,1,2,3,4].map(i=>{const d=new Date(sun);d.setUTCDate(sun.getUTCDate()+i);const iso=d.toISOString().slice(0,10);
     return {iso,name:['ראשון','שני','שלישי','רביעי','חמישי'][i],label:d.getUTCDate()+'.'+(d.getUTCMonth()+1)};});
 }
+function emWhen(iso){if(!iso) return '';const d=new Date(iso);return d.toLocaleDateString('he-IL',{timeZone:'Asia/Jerusalem',day:'numeric',month:'numeric'})+' '+d.toLocaleTimeString('he-IL',{timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit'});}
+function emMeta(d){
+  let h='';
+  if(d.self_at) h+=`<div style="font-size:10px;color:#1D4ED8;font-weight:700;margin-top:3px">👤 העובד סימן ${emWhen(d.self_at)}</div>`;
+  if(d.by&&d.at&&!String(d.by).includes('(עובד)')) h+=`<div style="font-size:10px;color:#888;margin-top:2px">עודכן ע"י ${escHtml(d.by)} ${emWhen(d.at)}</div>`;
+  return h;
+}
 function emFit(agentId){const d=emData[agentId]||{};return EM_COLS.every(c=>d[c.k]);}
 async function loadEmergency(){
   if(!allAgents.length) await loadAllAgents();
@@ -1522,7 +1531,7 @@ function renderEmergency(){
       <td style="padding:7px;font-weight:700;text-align:right">${escHtml(a.name)}</td>
       <td style="padding:7px;text-align:right"><span class="activity-tag">${escHtml(a.activity||'')}</span></td>
       ${EM_COLS.map(c=>`<td style="padding:7px"><button class="tr-check${d[c.k]?' on':''}" onclick="emToggle('${a.id}','${c.k}',this)" title="${c.t}">✓</button></td>`).join('')}
-      <td style="padding:7px"><span style="display:inline-block;min-width:96px;padding:4px 10px;border-radius:8px;font-weight:800;font-size:12px;${fit?'background:#DCFCE7;color:#15803D;border:1.5px solid #16A34A':'background:#FEE2E2;color:#B91C1C;border:1.5px solid #DC2626'}">${fit?'🟢 כשיר לעבודה':'🔴 לא כשיר'}</span></td>
+      <td style="padding:7px"><span style="display:inline-block;min-width:96px;padding:4px 10px;border-radius:8px;font-weight:800;font-size:12px;${fit?'background:#DCFCE7;color:#15803D;border:1.5px solid #16A34A':'background:#FEE2E2;color:#B91C1C;border:1.5px solid #DC2626'}">${fit?'🟢 כשיר לעבודה':'🔴 לא כשיר'}</span>${emMeta(d)}</td>
     </tr>`;}).join(''):'<tr><td colspan="9" class="empty-msg">אין עובדים</td></tr>';
   // לו"ז שבועי
   const wk=emWeek();
@@ -1560,6 +1569,7 @@ async function emSave(agentId,mutate,btn){
   emBusy[agentId]=1; if(btn) btn.disabled=true;
   const prev=JSON.parse(JSON.stringify(emData[agentId]||{}));
   const next={}; EM_COLS.forEach(c=>next[c.k]=!!prev[c.k]); next.days=Object.assign({},prev.days||{});
+  if(prev.self_at) next.self_at=prev.self_at;
   mutate(next);
   next.by=currentManager?currentManager.name:''; next.at=new Date().toISOString();
   emData[agentId]=Object.assign({},next,{_id:prev._id}); renderEmergency();

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>שגרת חירום — בדיקת כשירות לעבודה מהבית</title>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Heebo',sans-serif;background:#F3F1EC;color:#1A1A1A;min-height:100vh;display:flex;justify-content:center;padding:18px 12px}
+  .card{background:#fff;border-radius:18px;box-shadow:0 6px 30px rgba(0,0,0,.08);width:100%;max-width:440px;padding:1.4rem;border-top:6px solid #DC2626;align-self:flex-start}
+  h1{font-size:21px;font-weight:900;color:#B91C1C}
+  .sub{font-size:14px;color:#666;margin:.3rem 0 1.2rem}
+  label{display:block;font-size:13px;font-weight:700;color:#555;margin:.9rem 0 .35rem}
+  select,input{width:100%;background:#F8F6F2;border:1.5px solid #E8E4DC;border-radius:10px;padding:12px;font-size:16px;font-family:'Heebo',sans-serif;outline:none}
+  select:focus,input:focus{border-color:#DC2626}
+  .pin{letter-spacing:10px;text-align:center;font-size:22px;font-weight:800}
+  .btn{width:100%;margin-top:1.2rem;background:#DC2626;color:#fff;border:none;border-radius:12px;padding:14px;font-size:17px;font-weight:800;cursor:pointer;font-family:'Heebo',sans-serif}
+  .btn:disabled{opacity:.5;cursor:default}
+  .btn.ghost{background:#F8F6F2;color:#555;border:1.5px solid #E8E4DC;font-size:14px;padding:10px;margin-top:.7rem}
+  .err{color:#C62828;font-size:14px;font-weight:700;margin-top:.7rem;min-height:1.2em}
+  .item{display:flex;align-items:center;justify-content:space-between;gap:.8rem;border:1.5px solid #E8E4DC;border-radius:12px;padding:13px 14px;margin-top:.6rem;cursor:pointer;user-select:none;transition:all .15s}
+  .item .t{font-size:16px;font-weight:700}
+  .item .d{font-size:12px;color:#888}
+  .box{width:32px;height:32px;border-radius:9px;border:2px solid #D6D2C8;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;color:transparent;flex-shrink:0}
+  .item.on{border-color:#16A34A;background:#F0FDF4}
+  .item.on .box{background:#16A34A;border-color:#16A34A;color:#fff}
+  .status{margin-top:1rem;border-radius:12px;padding:12px;text-align:center;font-size:17px;font-weight:900}
+  .status.fit{background:#DCFCE7;color:#15803D;border:2px solid #16A34A}
+  .status.unfit{background:#FEE2E2;color:#B91C1C;border:2px solid #DC2626}
+  .who{font-size:15px;font-weight:800;margin-bottom:.2rem}
+  .meta{font-size:12px;color:#888;margin-top:.6rem;text-align:center}
+  .ok{color:#15803D;font-size:15px;font-weight:800;text-align:center;margin-top:.8rem}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🚨 שגרת חירום — עבודה מהבית</h1>
+  <div class="sub">בדיקת כשירות לעבודה מהבית. בחר מחלקה ושם, הזן 4 ספרות אחרונות של תעודת הזהות וסמן מה יש לך בבית.</div>
+
+  <div id="step1">
+    <label for="dept">מחלקה</label>
+    <select id="dept" onchange="fillNames()"><option value="">טוען...</option></select>
+    <label for="agent">שם</label>
+    <select id="agent" disabled><option value="">בחר קודם מחלקה</option></select>
+    <label for="pin">4 ספרות אחרונות של ת"ז</label>
+    <input id="pin" class="pin" type="tel" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••" onkeydown="if(event.key==='Enter')login()">
+    <button class="btn" id="loginBtn" onclick="login()">כניסה</button>
+    <div class="err" id="err1"></div>
+  </div>
+
+  <div id="step2" class="hidden">
+    <div class="who" id="who"></div>
+    <div style="font-size:13px;color:#666">לחץ על כל שורה שיש לך בבית:</div>
+    <div id="items"></div>
+    <div class="status" id="status"></div>
+    <button class="btn" id="saveBtn" onclick="save()">שמור</button>
+    <div class="ok hidden" id="ok"></div>
+    <div class="err" id="err2"></div>
+    <div class="meta" id="meta"></div>
+    <button class="btn ghost" onclick="logout()">יציאה</button>
+  </div>
+</div>
+<script>
+const URL_='https://mxgqhzjhiepjchhofclc.supabase.co/rest/v1';
+const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Z3FoempoaWVwamNoaG9mY2xjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMDQwNzYsImV4cCI6MjA5NzU4MDA3Nn0._1PRPhD6H0F7Cgm4VBp1Q0dn0DLpgnPre1KSusoZWhg';
+const COLS=[{k:'vpn',t:'VPN',d:'חיבור VPN לעבודה מותקן ועובד'},{k:'pc',t:'מחשב ביתי',d:'מחשב שאפשר לעבוד עליו'},{k:'net',t:'אינטרנט בבית',d:'חיבור יציב'},{k:'quiet',t:'סביבת עבודה שקטה',d:'מקום שקט לשיחות'},{k:'head',t:'אוזניות ומיקרופון',d:'תקינים ומחוברים'}];
+let agents=[], me=null, pin='', state={};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function rpc(name,args){
+  const r=await fetch(URL_+'/rpc/'+name,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify(args||{})});
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}
+function fmt(iso){if(!iso) return '';const d=new Date(iso);return d.toLocaleDateString('he-IL',{timeZone:'Asia/Jerusalem'})+' בשעה '+d.toLocaleTimeString('he-IL',{timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit'});}
+async function init(){
+  try{ agents=await rpc('emergency_agents'); }catch(e){ document.getElementById('dept').innerHTML='<option value="">שגיאה בטעינה — רענן את הדף</option>'; return; }
+  const depts=[...new Set(agents.map(a=>a.activity).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he'));
+  document.getElementById('dept').innerHTML='<option value="">— בחר מחלקה —</option>'+depts.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('');
+}
+function fillNames(){
+  const d=document.getElementById('dept').value, sel=document.getElementById('agent');
+  const list=agents.filter(a=>a.activity===d);
+  sel.disabled=!d;
+  sel.innerHTML=d?'<option value="">— בחר שם —</option>'+list.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join(''):'<option value="">בחר קודם מחלקה</option>';
+}
+async function login(){
+  const id=document.getElementById('agent').value, p=document.getElementById('pin').value.trim(), err=document.getElementById('err1');
+  err.textContent='';
+  if(!id){err.textContent='בחר מחלקה ושם';return;}
+  if(!/^\d{4}$/.test(p)){err.textContent='הזן 4 ספרות';return;}
+  const b=document.getElementById('loginBtn'); b.disabled=true;
+  try{
+    const r=await rpc('emergency_self',{p_agent:id,p_last4:p});
+    if(r.status==='locked'){err.textContent='יותר מדי ניסיונות שגויים. נסה שוב מאוחר יותר';return;}
+    if(r.status!=='ok'){err.textContent='הספרות לא תואמות לשם שנבחר';return;}
+    me={id,name:r.name,activity:r.activity}; pin=p; state=r.data||{};
+    document.getElementById('who').textContent='שלום '+r.name+' · '+(r.activity||'');
+    document.getElementById('step1').classList.add('hidden');
+    document.getElementById('step2').classList.remove('hidden');
+    render();
+  }catch(e){ err.textContent='אין חיבור — נסה שוב'; }
+  finally{ b.disabled=false; }
+}
+function render(){
+  document.getElementById('items').innerHTML=COLS.map(c=>`<div class="item${state[c.k]?' on':''}" onclick="tog('${c.k}')"><div><div class="t">${c.t}</div><div class="d">${c.d}</div></div><div class="box">✓</div></div>`).join('');
+  const fit=COLS.every(c=>state[c.k]), st=document.getElementById('status');
+  st.className='status '+(fit?'fit':'unfit');
+  st.textContent=fit?'🟢 כשיר לעבודה מהבית':'🔴 לא כשיר — חסר: '+COLS.filter(c=>!state[c.k]).map(c=>c.t).join(', ');
+  document.getElementById('meta').textContent=state.self_at?'עדכנת לאחרונה: '+fmt(state.self_at):'';
+}
+function tog(k){ state[k]=!state[k]; document.getElementById('ok').classList.add('hidden'); render(); }
+async function save(){
+  const b=document.getElementById('saveBtn'), err=document.getElementById('err2'), ok=document.getElementById('ok');
+  err.textContent=''; b.disabled=true;
+  const data={}; COLS.forEach(c=>data[c.k]=!!state[c.k]);
+  try{
+    const r=await rpc('emergency_self',{p_agent:me.id,p_last4:pin,p_data:data});
+    if(r.status!=='ok') throw new Error(r.status);
+    state=r.data||state; render();
+    ok.textContent='✓ נשמר בהצלחה — תודה! ('+fmt(state.self_at)+')'; ok.classList.remove('hidden');
+  }catch(e){ err.textContent='השמירה נכשלה — נסה שוב'; }
+  finally{ b.disabled=false; }
+}
+function logout(){ me=null; pin=''; state={}; document.getElementById('pin').value=''; document.getElementById('ok').classList.add('hidden');
+  document.getElementById('step2').classList.add('hidden'); document.getElementById('step1').classList.remove('hidden'); }
+init();
+</script>
+</body>
+</html>
