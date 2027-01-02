@@ -1492,11 +1492,14 @@ function emWeek(){
 function emWhen(iso){if(!iso) return '';const d=new Date(iso);return d.toLocaleDateString('he-IL',{timeZone:'Asia/Jerusalem',day:'numeric',month:'numeric'})+' '+d.toLocaleTimeString('he-IL',{timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit'});}
 function emMeta(d){
   let h='';
+  if(d.override&&!emAll5(d)) h+=`<div style="font-size:10px;color:#15803D;font-weight:700;margin-top:3px">✔ אושר ידנית ע"י ${escHtml(d.override_by||'')} ${emWhen(d.override_at)}</div>`;
   if(d.self_at) h+=`<div style="font-size:10px;color:#1D4ED8;font-weight:700;margin-top:3px">👤 העובד סימן ${emWhen(d.self_at)}</div>`;
   if(d.by&&d.at&&!String(d.by).includes('(עובד)')) h+=`<div style="font-size:10px;color:#888;margin-top:2px">עודכן ע"י ${escHtml(d.by)} ${emWhen(d.at)}</div>`;
   return h;
 }
-function emFit(agentId){const d=emData[agentId]||{};return EM_COLS.every(c=>d[c.k]);}
+function emAll5(d){return EM_COLS.every(c=>d[c.k]);}
+// כשיר: כל 5 הסימונים, או אישור ידני של מנהל (מחייב VPN)
+function emFit(agentId){const d=emData[agentId]||{};return emAll5(d)||(!!d.override&&!!d.vpn);}
 async function loadEmergency(){
   if(!allAgents.length) await loadAllAgents();
   const rows=await sb('/special_tasks?select=id,agent_id,notes,created_by,created_at&task_date=eq.'+EM_DATE);
@@ -1532,7 +1535,7 @@ function renderEmergency(){
       <td style="padding:7px;font-weight:700;text-align:right">${escHtml(a.name)}</td>
       <td style="padding:7px;text-align:right"><span class="activity-tag">${escHtml(a.activity||'')}</span></td>
       ${EM_COLS.map(c=>`<td style="padding:7px;${c.k==='vpn'?'background:#FEF2F2':''}"><button class="tr-check${d[c.k]?' on':''}" onclick="emToggle('${a.id}','${c.k}',this)" title="${c.t}" ${c.k==='vpn'&&!d[c.k]?'style="border:2px solid #DC2626"':''}>✓</button></td>`).join('')}
-      <td style="padding:7px"><span style="display:inline-block;min-width:96px;padding:4px 10px;border-radius:8px;font-weight:800;font-size:12px;${fit?'background:#DCFCE7;color:#15803D;border:1.5px solid #16A34A':'background:#FEE2E2;color:#B91C1C;border:1.5px solid #DC2626'}">${fit?'🟢 כשיר לעבודה':'🔴 לא כשיר'}</span>${emMeta(d)}</td>
+      <td style="padding:7px"><span style="display:inline-block;min-width:96px;padding:4px 10px;border-radius:8px;font-weight:800;font-size:12px;${fit?'background:#DCFCE7;color:#15803D;border:1.5px solid #16A34A':'background:#FEE2E2;color:#B91C1C;border:1.5px solid #DC2626'}">${fit?(emAll5(d)?'🟢 כשיר לעבודה':'🟢 כשיר (אישור מנהל)'):'🔴 לא כשיר'}</span>${emOverrideCtl(a.id,d)}${emMeta(d)}</td>
     </tr>`;}).join(''):'<tr><td colspan="9" class="empty-msg">אין עובדים</td></tr>';
   // לו"ז שבועי
   const wk=emWeek();
@@ -1571,6 +1574,7 @@ async function emSave(agentId,mutate,btn){
   const prev=JSON.parse(JSON.stringify(emData[agentId]||{}));
   const next={}; EM_COLS.forEach(c=>next[c.k]=!!prev[c.k]); next.days=Object.assign({},prev.days||{});
   if(prev.self_at) next.self_at=prev.self_at;
+  ['override','override_by','override_at'].forEach(k=>{if(prev[k]!=null) next[k]=prev[k];});
   mutate(next);
   next.by=currentManager?currentManager.name:''; next.at=new Date().toISOString();
   emData[agentId]=Object.assign({},next,{_id:prev._id}); renderEmergency();
@@ -1600,6 +1604,17 @@ async function emSend(a,agentId,prev){
     document.getElementById('emStatus').textContent='❌ השמירה נכשלה עבור '+a.name+' — נסה שוב (או צא והיכנס מחדש)';
     document.getElementById('emStatus').style.color='#C62828';
   }finally{ delete emBusy[agentId]; }
+}
+function emOverrideCtl(id,d){
+  if(emAll5(d)) return '';
+  const st='border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;cursor:pointer;font-family:Heebo,sans-serif;margin-top:4px;display:block;margin-inline:auto';
+  if(d.override) return `<button onclick="emOverride('${id}',false)" style="${st};background:#fff;color:#888;border:1px solid #DDD">בטל אישור</button>`
+    +(d.vpn?'':'<div style="font-size:10px;color:#B91C1C;font-weight:800">אין VPN — האישור לא בתוקף</div>');
+  if(!d.vpn) return '<div style="font-size:10px;color:#B91C1C;font-weight:700;margin-top:3px">אישור ידני רק עם VPN</div>';
+  return `<button onclick="emOverride('${id}',true)" style="${st};background:#F0FDF4;color:#15803D;border:1.5px solid #16A34A">✔ אשר כשיר ידנית</button>`;
+}
+function emOverride(agentId,on){
+  emSave(agentId,n=>{ if(on){n.override=true;n.override_by=currentManager?currentManager.name:'';n.override_at=new Date().toISOString();} else {delete n.override;delete n.override_by;delete n.override_at;} },null);
 }
 function emToggle(agentId,col,btn){ emSave(agentId,n=>{n[col]=!n[col];},btn); }
 function emDay(agentId,iso,btn){ if(!emFit(agentId)) return; emSave(agentId,n=>{n.days[iso]=!n.days[iso]; if(!n.days[iso]) delete n.days[iso];},btn); }

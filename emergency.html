@@ -111,9 +111,9 @@ async function login(){
 }
 function render(){
   document.getElementById('items').innerHTML=COLS.map(c=>`<div class="item${c.k==='vpn'?' vpn':''}${state[c.k]?' on':''}" onclick="tog('${c.k}')"><div><div class="t">${c.k==='vpn'?'🔴 ':''}${c.t}</div><div class="d">${c.d}</div>${c.note?`<div class="vpn-note">(${c.note})</div><div class="vpn-note" style="background:#DC2626;color:#fff;border-radius:6px;padding:3px 8px;margin-top:5px;display:inline-block">⛔ ללא VPN פעיל לא ניתן לעבוד מהבית</div>`:''}</div><div class="box">✓</div></div>`).join('');
-  const fit=COLS.every(c=>state[c.k]), st=document.getElementById('status');
+  const all5=COLS.every(c=>state[c.k]), fit=all5||(!!state.override&&!!state.vpn), st=document.getElementById('status');
   st.className='status '+(fit?'fit':'unfit');
-  st.textContent=fit?'🟢 כשיר לעבודה מהבית':'🔴 לא כשיר — חסר: '+COLS.filter(c=>!state[c.k]).map(c=>c.k==='vpn'?'VPN':c.t).join(', ');
+  st.textContent=fit?(all5?'🟢 כשיר לעבודה מהבית':'🟢 כשיר לעבודה מהבית (אושר ע"י המנהל)'):'🔴 לא כשיר — חסר: '+COLS.filter(c=>!state[c.k]).map(c=>c.k==='vpn'?'VPN':c.t).join(', ');
   document.getElementById('meta').textContent=state.self_at?'עדכנת לאחרונה: '+fmt(state.self_at):'';
 }
 function tog(k){ state[k]=!state[k]; document.getElementById('ok').classList.add('hidden'); render(); }
